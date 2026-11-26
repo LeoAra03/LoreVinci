@@ -92,3 +92,17 @@ body {
 
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pulse { 50% { transform: scale(1.5); } }
+
+body.has-bg {
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  transition: background-image 400ms var(--ease);
+}
+body.has-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8,9,12,.62), rgba(8,9,12,.88));
+  z-index: -1;
+}

@@ -27,14 +27,19 @@ export function sceneVisual(state, sessionId) {
   const key = state.workKey || detectWork(state.systemPrompt || '') || null;
   const mood = moodOf(state);
 
+  const prompt = `${backgroundFor(key, rng, MOODS[mood])}, ${state.world.location}, ${phase(state.world.hour)}, ` +
+    'ilustración atmosférica, sin texto, sin personajes en primer plano';
+
   return {
     work: key,
     palette: palette(key),
     mood,
     phase: phase(state.world.hour),
     location: state.world.location,
-    prompt: `${backgroundFor(key, rng, MOODS[mood])}, ${state.world.location}, ${phase(state.world.hour)}, ` +
-      'ilustración atmosférica, sin texto, sin personajes en primer plano',
+    prompt,
+    imageUrl:
+      `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}` +
+      `?width=1280&height=720&nologo=true&seed=${state.turn}`,
     parallax: engine.parallax !== false,
   };
 }

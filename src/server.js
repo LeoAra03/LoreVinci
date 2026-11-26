@@ -35,7 +35,16 @@ export function createServer() {
     next();
   });
 
-  app.get('/health', (_req, res) => res.json({ ok: true, ready: keyPool.hasActive() }));
+  app.get('/health', (_req, res) => {
+    const pool = keyPool.snapshot();
+    res.json({
+      ok: true,
+      ready: keyPool.hasActive(),
+      credit: pool.unfunded > 0 || keyPool.hasActive(),
+      unfunded: pool.unfunded,
+      provisioner: provisioner.state.lastError,
+    });
+  });
 
   app.get('/admin/state', async (_req, res) => {
     res.json({
@@ -49,6 +58,22 @@ export function createServer() {
   app.post('/admin/provision', async (_req, res) => {
     provisioner.ensureStandby('manual');
     res.status(202).json({ ok: true, queued: true });
+  });
+
+  app.post('/admin/reclaim', async (_req, res) => {
+    const { reclaimTrial } = await import('./signupDriver.js');
+    let funded = 0;
+    for (const account of keyPool.unfunded.slice(0, 10)) {
+      try {
+        const result = await reclaimTrial(account);
+        if (result.funded) {
+          await keyPool.fund(account.id);
+          funded += 1;
+        }
+        await new Promise((r) => setTimeout(r, 2500));
+      } catch { /* sigue con la siguiente */ }
+    }
+    res.json({ ok: true, funded, pending: keyPool.unfunded.length });
   });
 
   app.get('/admin/sessions/:id', async (req, res) => {
