@@ -1,0 +1,18 @@
+{
+  "name": "lorevinci-continuity",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Middleware de continuidad infinita para LoreVinci (proxy OpenAI-compatible con hot-swap de credenciales y motor de rol)",
+  "engines": { "node": ">=20.11" },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js",
+    "doctor": "node scripts/doctor.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}
