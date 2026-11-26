@@ -4,48 +4,38 @@ import { sleep, backoff } from './util.js';
 import keyPool from './keyPool.js';
 import { registerAccount } from './signupDriver.js';
 import { validateKey } from './health.js';
+import { providerChain } from './mailProviders.js';
 
-/**
- * Worker asíncrono. Nunca se espera desde el chat salvo emergencia (402).
- */
 class Provisioner {
   #running = false;
-  #queue = [];
-  #state = { attempts: 0, lastError: null, lastSuccessAt: null, lastAttemptAt: null };
+  #state = { attempts: 0, lastError: null, lastSuccessAt: null, blockedUntil: 0 };
 
-  get running() {
-    return this.#running;
-  }
-
+  get running() { return this.#running; }
   get state() {
-    return { ...this.#state, queued: this.#queue.length, running: this.#running };
+    return {
+      ...this.#state,
+      running: this.#running,
+      blocked: this.#state.blockedUntil > Date.now(),
+      providers: providerChain().map((p) => p.name),
+    };
   }
 
-  /** Encola un aprovisionamiento (idempotente por tamaño de cola). */
-  ensureStandby(reason = 'preventivo') {
+  ensureStandby(reason = 'watchdog') {
     if (this.#running) return Promise.resolve(null);
     if (keyPool.readyCount >= config.pool.standbyTarget) return Promise.resolve(null);
-    if (this.#queue.length >= 2) return this.#queue[0];
-    const job = this.#run(reason);
-    this.#queue.push(job);
-    return job;
+    return this.#run(reason);
   }
 
-  /** Aprovisionamiento con espera (usado por el arranque y por 402 sin standby). */
-  async provisionNow(reason = 'demanda') {
-    const job = this.#run(reason);
-    this.#queue.push(job);
-    return job;
+  provisionNow(reason = 'demanda') {
+    return this.#run(reason);
   }
 
   async #run(reason) {
     if (this.#running) {
-      // Espera al que ya está en curso y reintenta si no dejó standby.
-      while (this.#running) await sleep(500);
-      if (keyPool.readyCount >= 1 || keyPool.hasActive()) return null;
+      while (this.#running) await sleep(400);
+      if (keyPool.readyCount > 0 || keyPool.hasActive()) return null;
     }
     this.#running = true;
-    this.#state.lastAttemptAt = new Date().toISOString();
 
     try {
       for (let attempt = 0; attempt < config.signup.maxAttempts; attempt++) {
@@ -53,35 +43,49 @@ class Provisioner {
         log.info('provision', `intento ${attempt + 1}/${config.signup.maxAttempts} (${reason})`);
 
         try {
-          const credential = await registerAccount();
+          const { credential, funded } = await registerAccount();
+
+          if (!funded) {
+            const probe = await validateKey(credential);
+            if (probe.status !== 402) {
+              this.#state.lastError = `sin crédito (${probe.status})`;
+              await keyPool.addUnfunded(credential);
+              continue;
+            }
+            await keyPool.addUnfunded(credential);
+            this.#state.lastError = 'todos los dominios rechazaron el trial';
+            continue;
+          }
 
           const probe = await validateKey(credential);
           if (!probe.ok) {
             this.#state.lastError = `validación ${probe.status}`;
-            log.warn('provision', 'credencial no validada, descartada');
             continue;
           }
 
           await keyPool.add(credential);
           this.#state.lastSuccessAt = new Date().toISOString();
           this.#state.lastError = null;
-          log.ok('provision', `standby listo (${credential.email})`);
+          this.#state.blockedUntil = 0;
+          log.ok('provision', `reserva lista (${credential.email})`);
           return credential;
         } catch (error) {
           this.#state.lastError = error.message;
           log.warn('provision', `fallo: ${error.message}`);
-          if (error.code === 'signup_wave') {
-            await sleep(30_000);
-          } else {
-            await sleep(backoff(attempt, 4_000));
+          if (error.code === 'no_providers') {
+            this.#state.blockedUntil = Date.now() + 10 * 60_000;
+            break;
           }
+          await sleep(error.code === 'signup_wave' ? 30_000 : backoff(attempt, 3_000));
         }
       }
-      log.error('provision', 'agotados los intentos de aprovisionamiento');
+
+      if (!keyPool.hasActive() && !keyPool.readyCount) {
+        log.error('provision', `sin credenciales: ${this.#state.lastError}`);
+      }
       return null;
     } finally {
       this.#running = false;
-      this.#queue = this.#queue.filter((j) => j !== null);
     }
   }
 }

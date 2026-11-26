@@ -58,6 +58,7 @@ class KeyPool {
     return {
       active: this.active ? { id: this.active.id, key: maskKey(this.active.key), email: this.active.email } : null,
       ready: this.readyCount,
+      unfunded: this.#accounts.filter((a) => a.state === 'UNFUNDED').length,
       exhausted: this.#accounts.filter((a) => a.state === 'EXHAUSTED').length,
       invalid: this.#accounts.filter((a) => a.state === 'INVALID').length,
       accounts: this.#accounts.map((a) => ({
@@ -79,6 +80,7 @@ class KeyPool {
         baseUrl: credential.baseUrl || config.upstream.baseUrl,
         model: credential.model || config.upstream.model,
         email: credential.email || null,
+        password: credential.password || null,
         state: 'READY',
         uses: 0,
         createdAt: new Date().toISOString(),
@@ -86,23 +88,65 @@ class KeyPool {
       this.#accounts.push(account);
       await this.#persist();
       log.account(`nueva credencial READY ${maskKey(account.key)} (${account.email || 'sin correo'})`);
-      if (!this.#activeId) await this.promoteReady();
+      if (!this.#activeId) await this.#promoteLocked();
+      this.#flushWaiters();
+      return account;
+    });
+  }
+
+  async addUnfunded(credential) {
+    return this.#mutex.run(async () => {
+      const exists = this.#accounts.some((a) => a.key === credential.key);
+      if (exists) return null;
+      const account = {
+        id: uuid(),
+        key: credential.key,
+        baseUrl: credential.baseUrl || config.upstream.baseUrl,
+        model: credential.model || config.upstream.model,
+        email: credential.email || null,
+        password: credential.password || null,
+        state: 'UNFUNDED',
+        uses: 0,
+        createdAt: new Date().toISOString(),
+      };
+      this.#accounts.push(account);
+      await this.#persist();
+      log.account(`cuenta sin crédito guardada ${maskKey(account.key)} (${account.email})`);
+      return account;
+    });
+  }
+
+  get unfunded() {
+    return this.#accounts.filter((a) => a.state === 'UNFUNDED');
+  }
+
+  async fund(accountId) {
+    return this.#mutex.run(async () => {
+      const account = this.#accounts.find((a) => a.id === accountId);
+      if (!account) return null;
+      account.state = 'READY';
+      await this.#persist();
+      log.ok('pool', `cuenta financiada ${maskKey(account.key)} → READY`);
+      if (!this.#activeId) await this.#promoteLocked();
       this.#flushWaiters();
       return account;
     });
   }
 
   async promoteReady() {
-    return this.#mutex.run(async () => {
-      if (this.#activeId) return this.active;
-      const next = this.#accounts.find((a) => a.state === 'READY');
-      if (!next) return null;
-      next.state = 'ACTIVE';
-      this.#activeId = next.id;
-      await this.#persist();
-      log.swap(`promocionada a ACTIVE ${maskKey(next.key)}`);
-      return next;
-    });
+    return this.#mutex.run(() => this.#promoteLocked());
+  }
+
+  /** Promoción sin reentrar en el mutex (para uso interno dentro de run()). */
+  async #promoteLocked() {
+    if (this.#activeId) return this.active;
+    const next = this.#accounts.find((a) => a.state === 'READY');
+    if (!next) return null;
+    next.state = 'ACTIVE';
+    this.#activeId = next.id;
+    await this.#persist();
+    log.swap(`promocionada a ACTIVE ${maskKey(next.key)}`);
+    return next;
   }
 
   /** Hot-swap: retira el activo y promociona un READY. Devuelve la nueva cuenta o null. */

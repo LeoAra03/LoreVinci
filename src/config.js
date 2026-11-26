@@ -49,7 +49,12 @@ export const config = {
   retention: { logDays: num('LOG_RETENTION_DAYS', 30), pruneEveryMs: 6 * 3600_000 },
 
   mail: {
-    chain: process.env.MAIL_PROVIDER ? [process.env.MAIL_PROVIDER] : ['mail.tm', '1secmail', 'mailfornet'],
+    mailGwBaseUrl: 'https://api.mail.gw',
+    domainPreference: (process.env.SIGNUP_DOMAIN_PREFERENCE || '')
+      .split(',').map((d) => d.trim()).filter(Boolean),
+    chain: process.env.MAIL_PROVIDER
+      ? [process.env.MAIL_PROVIDER]
+      : ['mailfornet', 'mail.gw', 'mail.tm', '1secmail'],
     mailfornetKey: process.env.MAILFORNET_KEY || '',
     mailTmBaseUrl: 'https://api.mail.tm',
     oneSecMailBaseUrl: 'https://www.1secmail.com/api/v1/',

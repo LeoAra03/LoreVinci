@@ -11,13 +11,21 @@ async function refreshVisual(headers) {
     const colors = palette.split(',');
     applyPalette(colors);
     atmosphere?.set(colors, mood || 'calma');
-    return;
   }
   try {
     const res = await fetch(`/v1/scene-visual?session=${encodeURIComponent(session)}`);
     const data = await res.json();
-    applyPalette(data.palette);
-    atmosphere?.set(data.palette, data.mood);
+    if (!palette) {
+      applyPalette(data.palette);
+      atmosphere?.set(data.palette, data.mood);
+    }
+    // Fondo generado por escena (criterio 192)
+    const img = new Image();
+    img.onload = () => {
+      document.body.style.backgroundImage = `url("${data.imageUrl || img.src}")`;
+    };
+    img.src = data.imageUrl;
+    document.body.classList.add('has-bg');
   } catch { /* mantiene la paleta actual */ }
 }
 

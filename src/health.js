@@ -28,6 +28,10 @@ export async function validateKey(credential) {
       log.ok('health', `clave válida en ${ms}ms`);
       return { ok: true, status: res.status, detail: `ok ${ms}ms` };
     }
+    if (res.status === 402) {
+      log.warn('health', 'clave válida pero sin crédito');
+      return { ok: false, status: 402, detail: 'no_credit' };
+    }
     log.warn('health', `clave rechazada (${res.status})`, text.slice(0, 160));
     return { ok: false, status: res.status, detail: text.slice(0, 300) };
   } catch (error) {

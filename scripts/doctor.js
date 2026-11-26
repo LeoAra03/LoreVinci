@@ -15,22 +15,11 @@ async function main() {
     push('data dir', false, error.message);
   }
 
-  if (config.mail.chain.includes('mailfornet')) {
-    if (config.mail.mailfornetKey) {
-      try {
-        const res = await fetch('https://api.mailfornet.com/v1/usage', {
-          headers: { Authorization: `Bearer ${config.mail.mailfornetKey}` },
-          signal: AbortSignal.timeout(10_000),
-        });
-        const body = await res.json().catch(() => ({}));
-        push('mailfornet', res.ok, `restantes: ${body?.remaining ?? '?'}`);
-      } catch (error) {
-        push('mailfornet', false, error.message);
-      }
-    } else {
-      push('mailfornet', true, 'sin clave en la cadena: se usará si se configura');
-    }
-  }
+  const { providerChain, mailStatus } = await import('../src/mailProviders.js');
+  const status = mailStatus();
+  push('proveedores de correo', providerChain().length > 0, `usables: ${status.usable.join(', ') || 'ninguno'}`);
+  if (!status.mailfornetKey) push('mailfornet', true, 'sin clave (opcional, mejora la aceptación)');
+  if (status.deniedDomains.length) push('dominios quemados', true, status.deniedDomains.join(', '));
 
   try {
     const res = await fetch(`${config.upstream.baseUrl}/models`, { signal: AbortSignal.timeout(10_000) });
