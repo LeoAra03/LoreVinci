@@ -93,7 +93,6 @@ async function attemptWith(provider) {
       baseUrl: signup.body.base_url || config.upstream.baseUrl,
       model: signup.body.model || config.upstream.model,
       email: inbox.address,
-      password, // se conserva para /admin/reclaim
     };
 
     const claim = await account(jar, { do: 'trial_claim' });

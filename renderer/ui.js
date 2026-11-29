@@ -11,15 +11,14 @@ async function refreshVisual(headers) {
     const colors = palette.split(',');
     applyPalette(colors);
     atmosphere?.set(colors, mood || 'calma');
+    return;
   }
   try {
     const res = await fetch(`/v1/scene-visual?session=${encodeURIComponent(session)}`);
     const data = await res.json();
-    if (!palette) {
-      applyPalette(data.palette);
-      atmosphere?.set(data.palette, data.mood);
-    }
-    // Fondo generado por escena (criterio 192)
+    applyPalette(data.palette);
+    atmosphere?.set(data.palette, data.mood);
+    // dentro de refreshVisual, tras applyPalette:
     const img = new Image();
     img.onload = () => {
       document.body.style.backgroundImage = `url("${data.imageUrl || img.src}")`;

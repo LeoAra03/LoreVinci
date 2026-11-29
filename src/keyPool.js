@@ -80,7 +80,6 @@ class KeyPool {
         baseUrl: credential.baseUrl || config.upstream.baseUrl,
         model: credential.model || config.upstream.model,
         email: credential.email || null,
-        password: credential.password || null,
         state: 'READY',
         uses: 0,
         createdAt: new Date().toISOString(),
@@ -88,7 +87,7 @@ class KeyPool {
       this.#accounts.push(account);
       await this.#persist();
       log.account(`nueva credencial READY ${maskKey(account.key)} (${account.email || 'sin correo'})`);
-      if (!this.#activeId) await this.#promoteLocked();
+      if (!this.#activeId) await this.promoteReady();
       this.#flushWaiters();
       return account;
     });
@@ -127,26 +126,23 @@ class KeyPool {
       account.state = 'READY';
       await this.#persist();
       log.ok('pool', `cuenta financiada ${maskKey(account.key)} → READY`);
-      if (!this.#activeId) await this.#promoteLocked();
+      if (!this.#activeId) await this.promoteReady();
       this.#flushWaiters();
       return account;
     });
   }
 
   async promoteReady() {
-    return this.#mutex.run(() => this.#promoteLocked());
-  }
-
-  /** Promoción sin reentrar en el mutex (para uso interno dentro de run()). */
-  async #promoteLocked() {
-    if (this.#activeId) return this.active;
-    const next = this.#accounts.find((a) => a.state === 'READY');
-    if (!next) return null;
-    next.state = 'ACTIVE';
-    this.#activeId = next.id;
-    await this.#persist();
-    log.swap(`promocionada a ACTIVE ${maskKey(next.key)}`);
-    return next;
+    return this.#mutex.run(async () => {
+      if (this.#activeId) return this.active;
+      const next = this.#accounts.find((a) => a.state === 'READY');
+      if (!next) return null;
+      next.state = 'ACTIVE';
+      this.#activeId = next.id;
+      await this.#persist();
+      log.swap(`promocionada a ACTIVE ${maskKey(next.key)}`);
+      return next;
+    });
   }
 
   /** Hot-swap: retira el activo y promociona un READY. Devuelve la nueva cuenta o null. */
@@ -217,7 +213,7 @@ class KeyPool {
   }
 
   async archiveTo(filePath) {
-    await fs.mkdir(path.dirname(filePath), { recursive: true }).catch(() => {});
+    await fs.mkdir(new URL('file://' + filePath).pathname.replace(/\/[^/]+$/, ''), { recursive: true }).catch(() => {});
     await fs.writeFile(filePath, JSON.stringify(this.#accounts, null, 2), { mode: 0o600 });
   }
 }

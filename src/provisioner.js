@@ -49,10 +49,10 @@ class Provisioner {
             const probe = await validateKey(credential);
             if (probe.status !== 402) {
               this.#state.lastError = `sin crédito (${probe.status})`;
-              await keyPool.addUnfunded(credential);
+              keyPool.addUnfunded(credential);
               continue;
             }
-            await keyPool.addUnfunded(credential);
+            keyPool.addUnfunded(credential);
             this.#state.lastError = 'todos los dominios rechazaron el trial';
             continue;
           }
