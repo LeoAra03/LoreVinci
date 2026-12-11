@@ -1,0 +1,1 @@
+Escribe la escena de arranque: 180 a 220 palabras, segunda persona, presente, 6 a 9 beats. Presenta el lugar, un NPC con tic visible y una presión con reloj. Cierra con gancho. No expliques el mundo. No pidas nada al jugador.

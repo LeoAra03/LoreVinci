@@ -1,0 +1,20 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci
+      - name: 1. build
+        run: npm run build
+      - name: 2. test
+        run: npm test
+      - name: 3. matriz de caos
+        run: npm run chaos
+      - name: 4. axe
+        run: npx playwright install chromium && npm run axe
+      - name: 5. presupuesto de bundle
+        run: npm run budget

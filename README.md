@@ -1,104 +1,50 @@
 # LoreVinci
 
-Proxy local compatible con OpenAI que mantiene una partida de rol viva indefinidamente:
-cuenta turnos, guarda el historial completo, comprime memoria en el turno 250,
-aprovisiona credenciales nuevas en segundo plano y cambia de clave en caliente.
-Incluye un **motor de rol** con dados del motor, canon, NPCs con agenda, relojes
-de trama, muerte real con sucesor, y un kit visual con paleta por género.
+**Historias de rol que te recuerdan.**
 
-## 1. Arranque
+SPA estática, sin servidor propio, sin cuenta y sin configuración: un link, y en menos de 10 segundos estás dentro de una escena de rol con dados a la vista, un motor que no olvida y una muerte que deja heredero. El juego entero vive en tu navegador (IndexedDB); los carriles de IA en vivo son opcionales y enchufables.
 
-```bash
-cp .env.example .env      # rellena MAILFORNET_KEY y PROXY_TOKEN si aplica
-npm install
+## Arranque
+
+```
+npm i
 npm run doctor
-npm start
+npm run dev
 ```
 
-En LoreVinci (o cualquier cliente OpenAI): Base URL `http://127.0.0.1:<puerto>/v1`
-(el puerto se imprime al arrancar; fija `PORT=8787` si lo quieres fijo),
-modelo `uncensored`, API key = `PROXY_TOKEN` (vacío = sin auth).
-Manda `X-Session-Id` con el id de partida para que cada campaña tenga su propio
-contador, log, resumen y estado de motor.
+Primera partida sin claves: **plantilla** (procedural, siempre jugable). Para carril en vivo: botón **Motor** → pega una clave de OpenRouter/OpenAI/Groq. Las semillas se regeneran con `npm run seed <obra> <clave>`.
 
-### Embebido en Electron
+## Qué es esto
 
-```js
-import { startContinuity } from './lorevinci-continuity/src/index.js';
-const { url, port } = await startContinuity(); // dentro de app.whenReady()
+| Pieza | Qué hace |
+|---|---|
+| `index.html` + `sw.js` | Shell precacheado, instalable, juega sin red |
+| `js/engine/` | Motor en Web Worker: d100 por semilla, canon, NPC con agenda, relojes, arcos de 5 actos, muerte con sucesor, memoria L0–L3 |
+| `js/net/` | Router con puntuación por tarea, breaker, keyring con presupuesto diario, handoff sin pérdida de texto |
+| `js/net/adapters/` | openrouter · openai · groq · ollama · puter · plantilla |
+| `js/ui/` | VN (mood, grano, viñeta), composer, sugerencias, diales, códice, muerte, TTS por NPC, accesibilidad |
+| `js/antiRepeat.js` | Medición real de repetición: aperturas, trigramas, preguntas, meta |
+| `prompts/` | Contrato del Narrador + 7 exemplars de tono + extracción, digests, sugerencias, fichas, libro |
+| `seeds/` | 7 obras sembradas: JJK, DBZ, Seiya, Digimon, Pokémon, Bleach y El Archivo de Sal |
+| `workers/` | Gateway (solo carriles con CORS) y Email (catch-all → KV) |
+| `tools/` | build, budget, doctor, health, seed, provision, axe |
+| `docs/` | RUNBOOK · CRITERIOS (200, reconciliados) · KEYSPLIT |
+
+## Las cinco puertas (CI)
+
+`build` · `test` · `matriz de caos` · `axe sin críticas` · `bundle < 350 KB gzip`. Sin las cinco en verde no hay release.
+
+```
+npm test          # motor + caos + soak
+npm run chaos     # matriz 8 escenarios
+npm run soak      # 400 turnos
+npm run build && npm run budget
 ```
 
-## 2. Estructura
+## Despliegue
 
-```
-src/index.js            arranque, startContinuity(), watchdog, poda de logs
-src/config.js           configuración consolidada (única fuente de verdad)
-src/logger.js           log estructurado con niveles
-src/util.js             mutex, atomicidad, estimación de tokens, sleep
-src/store.js            JSON atómico + JSONL append-only + poda
-src/sessions.js         registro de sesiones y ventana activa
-src/memoryManager.js    contador de turnos, volcado, disparadores
-src/summarizer.js       resumen de continuidad (llamada silenciosa)
-src/keyPool.js          pool ACTIVE/READY/EXHAUSTED + hot-swap
-src/health.js           validación de clave (max_tokens=1)
-src/mailProviders.js    mail.tm / 1secmail / mailfornet (cadena)
-src/signupDriver.js     registro + reclamo de crédito + extracción de key
-src/provisioner.js      worker asíncrono en segundo plano
-src/upstream.js         cliente upstream con clasificación de errores + cortacircuitos
-src/sessionFingerprint.js  identidad de partida por huella o cabecera
-src/fallback.js         respuesta de emergencia compatible OpenAI
-src/watchdog.js         vigilancia periódica del pool
-src/web.js              fichas canónicas de obras (Jikan, caché 7 días)
-src/server.js           API OpenAI-compatible + endpoints de administración
-src/engine/             motor de rol (dados, canon, actores, mundo, arcos,
-                        escenas, muerte, extracción de estado, estilo, IP/obras,
-                        visuales, cortacircuitos)
-scripts/doctor.js       diagnóstico previo
-test/engine.test.js     tests del motor (reproducibilidad, canon, muerte…)
-renderer/               kit visual (theme, motion, atmósfera, ui)
-docs/CRITERIOS.md       estándar de calidad de 200 criterios
-```
+`npm run build` → `dist/` a Cloudflare Pages. El Worker de correo (catch-all) y el gateway son opcionales; ver `docs/RUNBOOK.md`. Antes de difundir el link: **25 claves unsecure + 12 openrouter + catch-all vivo** (ver `docs/KEYSPLIT.md`).
 
-## 3. Endpoints
+## Reglas que no se negocian
 
-| Método | Ruta | Uso |
-|---|---|---|
-| POST | `/v1/chat/completions` | chat (stream y no-stream) |
-| GET | `/v1/models` | compatibilidad SDK |
-| GET | `/v1/scene-visual` | paleta, mood y prompt visual de la escena |
-| GET | `/health` | liveness |
-| GET | `/admin/state` | pool + sesiones + worker |
-| POST | `/admin/provision` | fuerza aprovisionamiento |
-| GET | `/admin/sessions/:id` | estado de sesión (incluye estado del motor) |
-| POST | `/admin/sessions/:id/reset` | reset manual (volcado + resumen + swap) |
-
-## 4. Umbrales
-
-- 200 turnos → el provisionador arranca en segundo plano (invisible).
-- 250 turnos → volcado + resumen + swap + ventana reconstruida.
-- 402/429 upstream → swap inmediato y reenvío de la misma petición.
-- 401/403 → la clave se marca INVALID y se promociona el standby.
-
-Todo configurable en `.env`.
-
-## 5. Motor de rol
-
-- **Dados del motor**: las acciones arriesgadas se resuelven con d100 reproducible
-  por semilla; el modelo solo narra el grado (crítico / éxito / parcial / fallo / pifia).
-- **Canon ledger**: hechos con peso y supersesión; sobrevive a los resets porque es JSON.
-- **NPCs con agenda, miedo, secreto y voz propia**; actúan fuera de escena.
-- **Relojes de amenaza/oportunidad** y tiempo que corre aunque el jugador no actúe.
-- **Muerte real**: HP mecánico, tiradas de muerte, tres fallos = muerte, epílogo
-  obligatorio y sucesor que hereda deudas (no objetos).
-- **Estructura a 200 h**: 5 actos × 6–8 beats, semillas sembradas y pagadas 1–2 actos después.
-- **Obras y parodia**: detección por alias (JJK, DBZ, Saint Seiya, Digimon, Pokémon,
-  Bleach), ficha canónica desde internet y modo parodia/cruce.
-
-## 6. Calidad
-
-`npm test` debe dar 11/11. El estándar completo (200 criterios: rol, mecánica,
-muerte, narrativa, personajes, canon, ritmo, UI, animación, accesibilidad) vive
-en `docs/CRITERIOS.md`: 91 los impone el motor, 54 el prompt, 40 CSS/JS y 15 de proceso.
-
-Antes de publicar: una partida de 30 turnos con `SHOW_STATE=1` para confirmar que
-el extractor mide bien el daño y los relojes; después lo apagas.
+Sin login obligatorio · sin backend propio · sin resets por turnos · sin anunciar el modelo · sin modales que bloqueen · el canon manda sobre la memoria del modelo · la partida entera se puede exportar firmada.

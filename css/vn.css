@@ -1,0 +1,17 @@
+#vn{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+#vn .comp{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transition:opacity .5s}
+#vn .comp.on{opacity:.42}
+#vn .grain{position:absolute;inset:0;opacity:.05;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E")}
+#vn .vig{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 40%,transparent 45%,#000a 100%)}
+#vn .mood{position:absolute;inset:0;transition:background .6s}
+html[data-mood=calma] #vn .mood{background:linear-gradient(#1a2440aa,#0b0a10aa)}
+html[data-mood=tension] #vn .mood{background:linear-gradient(#3a1420aa,#0b0a10dd)}
+html[data-mood=duelo] #vn .mood{background:linear-gradient(#40121caa,#0b0a10ee)}
+html[data-mood=luto] #vn .mood{background:linear-gradient(#0d1220ee,#050508ff)}
+html[data-mood=asombro] #vn .mood{background:linear-gradient(#2a1d4eaa,#0b0a10cc)}
+#stage{position:relative;z-index:1}
+html[data-motion=off] #vn .comp{transition:none}
+html[data-scale=125]{font-size:20px}
+html[data-scale=150]{font-size:24px}
+html[data-scale=200]{font-size:32px}

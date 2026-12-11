@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "works": [
+    { "id": "jjk", "title": "Turno doble", "blurb": "Burocracia con dientes en un instituto de exorcistas.", "genre": "oscuro", "dice": 3, "lethality": 4 },
+    { "id": "dbz", "title": "El cráter", "blurb": "Duelo en el desierto con el paisaje cediendo.", "genre": "shonen", "dice": 3, "lethality": 3 },
+    { "id": "seiya", "title": "La columna", "blurb": "Mármol, armadura y un paso que cuesta.", "genre": "mitológico", "dice": 3, "lethality": 4 },
+    { "id": "digimon", "title": "Lluvia hacia arriba", "blurb": "El parque parpadea y algo grande respira.", "genre": "digital", "dice": 3, "lethality": 2 },
+    { "id": "pokemon", "title": "Hierba tibia", "blurb": "Reglas de campo y ojos amarillos entre tallos.", "genre": "aventura", "dice": 3, "lethality": 2 },
+    { "id": "bleach", "title": "Semáforo en rojo", "blurb": "La cadena pesa y la gabardina llega tarde.", "genre": "urbano", "dice": 3, "lethality": 3 },
+    { "id": "original", "title": "El Archivo de Sal", "blurb": "Todo en préstamo, todo anotado, nada devuelto.", "genre": "noir portuario", "dice": 3, "lethality": 3 }
+  ]
+}
