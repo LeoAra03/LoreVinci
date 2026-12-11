@@ -1,4 +1,8 @@
 node_modules/
+.venv/
+dist/
 data/
+keys.pending.json
+keyring.json
 .env
 *.log
