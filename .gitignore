@@ -1,11 +1,3 @@
-node_modules/
-.venv/
-dist/
-target/
-bin/
-data/*
-!data/seeds/
-keys.pending.json
-keyring.json
-.env
-*.log
+/target
+/data
+*.epub
