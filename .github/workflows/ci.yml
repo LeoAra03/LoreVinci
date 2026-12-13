@@ -1,5 +1,8 @@
 name: ci
 on: [push, pull_request]
+permissions:
+  contents: read
+  checks: write
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -26,17 +29,14 @@ jobs:
       - name: toolchain
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: 1. build release
-        run: cargo build --release -p lv
+        run: set -o pipefail && cargo build --release -p lv 2>&1 | tee /tmp/build.log
       - name: 2. tests del motor (paridad JS + soak)
-        run: cargo test --release
+        run: set -o pipefail && cargo test --release 2>&1 | tee /tmp/test.log
       - name: 3. puertas con el binario
-        run: |
-          ./target/release/lv build
-          ./target/release/lv doctor
-          ./target/release/lv budget
-          ./target/release/lv test
+        run: set -o pipefail && ./target/release/lv build 2>&1 | tee /tmp/ops.log && ./target/release/lv doctor && ./target/release/lv budget && ./target/release/lv test
       - name: 4. smoke del servidor
         run: |
+          set -o pipefail
           ./target/release/lv serve --port 8099 &
           sleep 1
           curl -sf http://localhost:8099/ | grep -q LoreVinci
@@ -48,6 +48,10 @@ jobs:
           echo "smoke ok"
       - name: 5. tamaño del binario
         run: ls -lh target/release/lv && du -h target/release/lv
+      - name: publicar log de errores (anotaciones)
+        if: failure()
+        run: |
+          cat /tmp/build.log /tmp/test.log /tmp/ops.log 2>/dev/null | grep -vE '^\s*$' | tail -120 | sed 's/%/%25/g; s/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
           name: lv-linux-x64
