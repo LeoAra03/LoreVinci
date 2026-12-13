@@ -27,17 +27,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: toolchain
-        run: rustup toolchain install stable --profile minimal && rustup default stable
-      - name: 1. build release
-        run: set -o pipefail && cargo build --release -p lv 2>&1 | tee /tmp/build.log
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-unknown-linux-musl
+      - name: 1. build release (musl estático)
+        run: set -o pipefail && cargo build --release --target x86_64-unknown-linux-musl -p lv 2>&1 | tee /tmp/build.log
       - name: 2. tests del motor (paridad JS + soak)
-        run: set -o pipefail && cargo test --release 2>&1 | tee /tmp/test.log
+        run: set -o pipefail && cargo test --release --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/test.log
       - name: 3. puertas con el binario
-        run: set -o pipefail && ./target/release/lv build 2>&1 | tee /tmp/ops.log && ./target/release/lv doctor && ./target/release/lv budget && ./target/release/lv test
+        run: |
+          set -o pipefail
+          LV=./target/x86_64-unknown-linux-musl/release/lv
+          $LV build 2>&1 | tee /tmp/ops.log
+          $LV doctor
+          $LV budget
+          $LV test
       - name: 4. smoke del servidor
         run: |
           set -o pipefail
-          ./target/release/lv serve --port 8099 &
+          ./target/x86_64-unknown-linux-musl/release/lv serve --port 8099 &
           sleep 1
           curl -sf http://localhost:8099/ | grep -q LoreVinci
           curl -sf http://localhost:8099/seeds/_index.json | grep -q jjk
@@ -47,7 +57,7 @@ jobs:
           code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/ruta/spa); test "$code" = "200"
           echo "smoke ok"
       - name: 5. tamaño del binario
-        run: ls -lh target/release/lv && du -h target/release/lv
+        run: ls -lh target/x86_64-unknown-linux-musl/release/lv && file target/x86_64-unknown-linux-musl/release/lv || true
       - name: publicar log de errores (anotaciones)
         if: failure()
         run: |
@@ -57,14 +67,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: lv-linux-x64
-          path: target/release/lv
+          path: target/x86_64-unknown-linux-musl/release/lv
       - name: publicar binario en rama ci-binaries
         if: success() && github.event_name == 'push'
         run: |
           SHA=$(git rev-parse --short HEAD)
           git config user.name ci
           git config user.email ci@lorevinci.local
-          cp target/release/lv lv-linux-x64
+          cp target/x86_64-unknown-linux-musl/release/lv lv-linux-x64
           git checkout --orphan ci-binaries
           git rm -rf --quiet . || true
           mv lv-linux-x64 lv

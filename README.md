@@ -51,7 +51,8 @@ npm run build && npm run budget
 
 El motor vive dos veces con **el mismo contrato**: `js/` (referencia) y `crates/lv-engine/`
 (Rust, cero dependencias, sin `unsafe`). Un binario de pocos MB reemplaza al ecosistema
-npm en máquinas modestas:
+npm en máquinas modestas. El de Linux es **estático (musl)**: corre en cualquier distro,
+sin exigir una glibc nueva.
 
 ```
 cargo build --release -p lv   # compila sin descargar crates
