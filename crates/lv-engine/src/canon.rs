@@ -29,7 +29,10 @@ pub fn list(facts: &[Fact], run_id: &str, limit: usize) -> Vec<Fact> {
 }
 
 pub fn starts_with_ci(s: &str, prefix: &str) -> bool {
-    s.len() >= prefix.len() && s[..prefix.len()].eq_ignore_ascii_case(prefix)
+    match s.get(..prefix.len()) {
+        Some(head) => head.eq_ignore_ascii_case(prefix),
+        None => false,
+    }
 }
 
 /// `/^muerte:/i`

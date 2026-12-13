@@ -42,7 +42,7 @@ jobs:
           curl -sf http://localhost:8099/ | grep -q LoreVinci
           curl -sf http://localhost:8099/seeds/_index.json | grep -q jjk
           curl -sf http://localhost:8099/js/boot.js | grep -q boot
-          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/../../etc/passwd); test "$code" = "403"
+          code=$(curl -s --path-as-is -o /dev/null -w "%{http_code}" http://localhost:8099/../../etc/passwd); test "$code" = "403"
           code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/noexiste.png); test "$code" = "404"
           code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/ruta/spa); test "$code" = "200"
           echo "smoke ok"
