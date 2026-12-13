@@ -59,7 +59,7 @@ pub fn d100(seed: &str) -> u32 {
 }
 
 /// `pick(arr, seedStr)` del JS de biblioteca: generador nuevo por llamada.
-pub fn pick<T>(arr: &[T], seed: &str) -> &T {
+pub fn pick<'a, T>(arr: &'a [T], seed: &str) -> &'a T {
     let mut r = rng_from(seed);
     let i = (r.next() * arr.len() as f64) as usize;
     &arr[i.min(arr.len() - 1)]
