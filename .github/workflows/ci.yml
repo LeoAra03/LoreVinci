@@ -1,7 +1,7 @@
 name: ci
 on: [push, pull_request]
 permissions:
-  contents: read
+  contents: write
   checks: write
 jobs:
   web:
@@ -58,3 +58,16 @@ jobs:
         with:
           name: lv-linux-x64
           path: target/release/lv
+      - name: publicar binario en rama ci-binaries
+        if: success() && github.event_name == 'push'
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          git config user.name ci
+          git config user.email ci@lorevinci.local
+          cp target/release/lv lv-linux-x64
+          git checkout --orphan ci-binaries
+          git rm -rf --quiet . || true
+          mv lv-linux-x64 lv
+          git add lv
+          git commit -m "lv-linux-x64 desde $SHA"
+          git push -f origin ci-binaries
