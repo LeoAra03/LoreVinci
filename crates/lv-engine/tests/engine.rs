@@ -105,8 +105,8 @@ fn epitaph_cumple_110_130_palabras() {
         let w = word_count(e);
         assert!(w >= 110 && w <= 130, "epílogo con {} palabras: {}", w, e);
     }
-    // en pasado: verbo principal en pretérito
-    assert!(e0.contains("terminó") && e0.contains("aguantó"));
+    // en pasado: verbo principal en pretérito (como sale del JS)
+    assert!(e0.contains("terminó") && e0.contains("Aguantó"));
 }
 
 #[test]
