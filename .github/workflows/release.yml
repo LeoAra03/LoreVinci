@@ -1,0 +1,51 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  binaries:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: lv-linux-x64
+          - os: macos-latest
+            name: lv-macos-arm64
+          - os: windows-latest
+            name: lv-windows-x64.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: toolchain
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            sudo apt-get update && sudo apt-get install -y musl-tools
+            rustup target add x86_64-unknown-linux-musl
+          fi
+      - name: build
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            cargo build --release --target x86_64-unknown-linux-musl -p lv
+          else
+            cargo build --release -p lv
+          fi
+      - name: preparar binario
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp target/release/lv.exe "${{ matrix.name }}"
+          elif [ "${{ runner.os }}" = "Linux" ]; then
+            cp target/x86_64-unknown-linux-musl/release/lv "${{ matrix.name }}"
+          else
+            cp target/release/lv "${{ matrix.name }}"
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.name }}
+          generate_release_notes: true

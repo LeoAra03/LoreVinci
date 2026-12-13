@@ -1,7 +1,10 @@
 name: ci
 on: [push, pull_request]
+permissions:
+  contents: write
+  checks: write
 jobs:
-  gates:
+  web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,3 +21,63 @@ jobs:
         run: npx playwright install chromium && npm run axe
       - name: 5. presupuesto de bundle
         run: npm run budget
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: toolchain
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-unknown-linux-musl
+      - name: 1. build release (musl estático)
+        run: set -o pipefail && cargo build --release --target x86_64-unknown-linux-musl -p lv 2>&1 | tee /tmp/build.log
+      - name: 2. tests del motor (paridad JS + soak)
+        run: set -o pipefail && cargo test --release --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/test.log
+      - name: 3. puertas con el binario
+        run: |
+          set -o pipefail
+          LV=./target/x86_64-unknown-linux-musl/release/lv
+          $LV build 2>&1 | tee /tmp/ops.log
+          $LV doctor
+          $LV budget
+          $LV test
+      - name: 4. smoke del servidor
+        run: |
+          set -o pipefail
+          ./target/x86_64-unknown-linux-musl/release/lv serve --port 8099 &
+          sleep 1
+          curl -sf http://localhost:8099/ | grep -q LoreVinci
+          curl -sf http://localhost:8099/seeds/_index.json | grep -q jjk
+          curl -sf http://localhost:8099/js/boot.js | grep -q boot
+          code=$(curl -s --path-as-is -o /dev/null -w "%{http_code}" http://localhost:8099/../../etc/passwd); test "$code" = "403"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/noexiste.png); test "$code" = "404"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/ruta/spa); test "$code" = "200"
+          echo "smoke ok"
+      - name: 5. tamaño del binario
+        run: ls -lh target/x86_64-unknown-linux-musl/release/lv && file target/x86_64-unknown-linux-musl/release/lv || true
+      - name: publicar log de errores (anotaciones)
+        if: failure()
+        run: |
+          cat /tmp/build.log /tmp/test.log /tmp/ops.log 2>/dev/null \
+            | grep -E "FAILED|panicked|assertion|left|right|error\[|^error|FAIL|fallidas|excedido" -A 3 -B 1 \
+            | head -90 | sed 's/%/%25/g; s/^/::error::/' || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lv-linux-x64
+          path: target/x86_64-unknown-linux-musl/release/lv
+      - name: publicar binario en rama ci-binaries
+        if: success() && github.event_name == 'push'
+        run: |
+          SHA=$(git rev-parse --short HEAD)
+          git config user.name ci
+          git config user.email ci@lorevinci.local
+          cp target/x86_64-unknown-linux-musl/release/lv lv-linux-x64
+          git checkout --orphan ci-binaries
+          git rm -rf --quiet . || true
+          mv lv-linux-x64 lv
+          git add lv
+          git commit -m "lv-linux-x64 desde $SHA"
+          git push -f origin ci-binaries

@@ -1,6 +1,8 @@
 node_modules/
 .venv/
 dist/
+target/
+bin/
 data/
 keys.pending.json
 keyring.json

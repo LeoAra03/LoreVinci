@@ -1,0 +1,13 @@
+[package]
+name = "lv"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "LoreVinci en Rust: servidor estático, build, puertas y herramientas. Binario único, cero dependencias."
+
+[[bin]]
+name = "lv"
+path = "src/main.rs"
+
+[dependencies]
+lv-engine = { path = "../lv-engine" }
