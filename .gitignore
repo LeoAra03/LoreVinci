@@ -3,7 +3,8 @@ node_modules/
 dist/
 target/
 bin/
-data/
+data/*
+!data/seeds/
 keys.pending.json
 keyring.json
 .env
