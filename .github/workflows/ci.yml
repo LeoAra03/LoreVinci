@@ -1,7 +1,7 @@
 name: ci
 on: [push, pull_request]
 jobs:
-  gates:
+  web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,3 +18,37 @@ jobs:
         run: npx playwright install chromium && npm run axe
       - name: 5. presupuesto de bundle
         run: npm run budget
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: 1. build release
+        run: cargo build --release -p lv
+      - name: 2. tests del motor (paridad JS + soak)
+        run: cargo test --release
+      - name: 3. puertas con el binario
+        run: |
+          ./target/release/lv build
+          ./target/release/lv doctor
+          ./target/release/lv budget
+          ./target/release/lv test
+      - name: 4. smoke del servidor
+        run: |
+          ./target/release/lv serve --port 8099 &
+          sleep 1
+          curl -sf http://localhost:8099/ | grep -q LoreVinci
+          curl -sf http://localhost:8099/seeds/_index.json | grep -q jjk
+          curl -sf http://localhost:8099/js/boot.js | grep -q boot
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/../../etc/passwd); test "$code" = "403"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/noexiste.png); test "$code" = "404"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/ruta/spa); test "$code" = "200"
+          echo "smoke ok"
+      - name: 5. tamaño del binario
+        run: ls -lh target/release/lv && du -h target/release/lv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lv-linux-x64
+          path: target/release/lv

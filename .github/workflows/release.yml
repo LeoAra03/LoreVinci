@@ -1,0 +1,34 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  binaries:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: lv-linux-x64
+          - os: macos-latest
+            name: lv-macos-arm64
+          - os: windows-latest
+            name: lv-windows-x64.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release -p lv
+      - name: preparar binario
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp target/release/lv.exe "${{ matrix.name }}"
+          else
+            cp target/release/lv "${{ matrix.name }}"
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.name }}
+          generate_release_notes: true

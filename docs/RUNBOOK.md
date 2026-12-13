@@ -30,3 +30,10 @@ build · test · matriz de caos · axe sin críticas · bundle < 350 KB gzip.
 
 ## 6. Despliegue
 `npm run build` → `dist/` a Cloudflare Pages. El gateway Worker solo para carriles con CORS.
+
+## 7. Runtime Rust (producción)
+- `npm start` elige: binario `lv` → `cargo run --release -p lv` → `tools/serve-node.mjs` (fallback Node cero dependencias). Nunca exige `npm install`.
+- `cargo test --release` ejecuta la paridad JS↔Rust (fixtures de semillas, d100, frases de plantilla, medidas) y el soak del motor.
+- `cargo build --release -p lv` compila sin red (sin crates externos).
+- Si el job `rust` de CI falla: `gh run view <id> --log-failed` para el error de compilación; los fixes van a `crates/`.
+- El binario se publica como artefacto `lv-linux-x64` y como assets de release (`release.yml`, tags `v*`: Linux, macOS, Windows).
