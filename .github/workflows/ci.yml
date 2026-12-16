@@ -32,37 +32,56 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add x86_64-unknown-linux-musl
-      - name: 1. build release (musl estático)
+      - name: 1. compilar (musl estático)
         run: set -o pipefail && cargo build --release --target x86_64-unknown-linux-musl -p lv 2>&1 | tee /tmp/build.log
-      - name: 2. tests del motor (paridad JS + soak)
+      - name: 2. tests del núcleo
         run: set -o pipefail && cargo test --release --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/test.log
-      - name: 3. puertas con el binario
+      - name: 3. servidor y API
         run: |
           set -o pipefail
           LV=./target/x86_64-unknown-linux-musl/release/lv
-          $LV build 2>&1 | tee /tmp/ops.log
+          $LV version
           $LV doctor
-          $LV budget
-          $LV test
-      - name: 4. smoke del servidor
+          $LV serve --port 8099 &
+          sleep 1
+          curl -sf http://127.0.0.1:8099/ | grep -q LoreVinci
+          curl -sf http://127.0.0.1:8099/app.js | grep -q router
+          curl -sf http://127.0.0.1:8099/app.css | grep -q marquee
+          curl -sf http://127.0.0.1:8099/api/health | grep -q ok
+          curl -sf http://127.0.0.1:8099/api/presets | grep -q circo
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8099/ruta/spa); test "$code" = "200"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8099/noexiste.css); test "$code" = "404"
+          echo "servidor ok"
+      - name: 4. setup y uninstall (humo)
         run: |
           set -o pipefail
-          ./target/x86_64-unknown-linux-musl/release/lv serve --port 8099 &
-          sleep 1
-          curl -sf http://localhost:8099/ | grep -q LoreVinci
-          curl -sf http://localhost:8099/seeds/_index.json | grep -q jjk
-          curl -sf http://localhost:8099/js/boot.js | grep -q boot
-          code=$(curl -s --path-as-is -o /dev/null -w "%{http_code}" http://localhost:8099/../../etc/passwd); test "$code" = "403"
-          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/noexiste.png); test "$code" = "404"
-          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/ruta/spa); test "$code" = "200"
-          echo "smoke ok"
-      - name: 5. tamaño del binario
-        run: ls -lh target/x86_64-unknown-linux-musl/release/lv && file target/x86_64-unknown-linux-musl/release/lv || true
+          LV=$(realpath ./target/x86_64-unknown-linux-musl/release/lv)
+          export HOME=$PWD/_home
+          mkdir -p "$HOME"
+          $LV setup
+          test -f "$HOME/.local/share/lorevinci/lv"
+          test -x "$HOME/.local/share/lorevinci/lorevinci.sh"
+          test -f "$HOME/.local/share/lorevinci/lorevinci.svg"
+          test -f "$HOME/.local/share/applications/lorevinci.desktop"
+          test -L "$HOME/.local/bin/lv"
+          "$HOME/.local/bin/lv" version | grep -q lorevinci
+          $LV uninstall
+          test ! -e "$HOME/.local/share/lorevinci"
+          test ! -e "$HOME/.local/share/applications/lorevinci.desktop"
+          test ! -e "$HOME/.local/bin/lv"
+          $LV uninstall
+          $LV setup --no-shortcut
+          test -f "$HOME/.local/share/lorevinci/lv"
+          test ! -e "$HOME/.local/share/applications/lorevinci.desktop"
+          $LV uninstall --keep-data
+          test -d "$HOME/.local/share/lorevinci/data"
+          test ! -e "$HOME/.local/share/lorevinci/lv"
+          echo "setup/uninstall ok"
       - name: publicar log de errores (anotaciones)
         if: failure()
         run: |
-          cat /tmp/build.log /tmp/test.log /tmp/ops.log 2>/dev/null \
-            | grep -E "FAILED|panicked|assertion|left|right|error\[|^error|FAIL|fallidas|excedido" -A 3 -B 1 \
+          cat /tmp/build.log /tmp/test.log 2>/dev/null \
+            | grep -E "FAILED|panicked|assertion|left|right|error\[|^error|FAIL|error:" -A 3 -B 1 \
             | head -90 | sed 's/%/%25/g; s/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:

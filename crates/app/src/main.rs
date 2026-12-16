@@ -3,6 +3,7 @@ mod export;
 mod http;
 mod llm;
 mod prompts;
+mod setup;
 mod store;
 mod web;
 
@@ -41,12 +42,48 @@ fn main() {
         }
         "doctor" => {
             let cfg = app.cfg();
+            let st = setup::status();
             println!("datos:      {}", app.root.display());
             println!("modelo:     {}", if cfg.model.is_empty() { "(plantilla)" } else { &cfg.model });
             println!("base:       {}", cfg.base_url);
             println!("clave:      {}", if cfg.key.is_empty() { "sin clave" } else { "configurada" });
             println!("proyectos:  {}", app.list().len());
             println!("curl:       {}", if has_curl() { "ok" } else { "ausente (modo plantilla)" });
+            println!("instalado:  {}", if st.installed { "sí" } else { "no" });
+            println!("accesos:    {}", if st.shortcuts { "sí" } else { "no" });
+        }
+        "setup" => {
+            let no_shortcut = args.iter().any(|a| a == "--no-shortcut");
+            match setup::setup(no_shortcut) {
+                Ok(notes) => {
+                    println!("\n  LoreVinci instalado.\n");
+                    for n in notes {
+                        println!("  {n}");
+                    }
+                    println!("\n  Para desinstalar sin dejar rastro: lv uninstall");
+                    println!("  Conservando los datos:              lv uninstall --keep-data\n");
+                }
+                Err(e) => {
+                    eprintln!("no se pudo instalar: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "uninstall" => {
+            let keep_data = args.iter().any(|a| a == "--keep-data");
+            match setup::uninstall(keep_data) {
+                Ok(notes) => {
+                    println!("\n  LoreVinci desinstalado.\n");
+                    for n in notes {
+                        println!("  {n}");
+                    }
+                    println!();
+                }
+                Err(e) => {
+                    eprintln!("no se pudo desinstalar: {e}");
+                    std::process::exit(1);
+                }
+            }
         }
         "import" => {
             let file = args.get(1).cloned().unwrap_or_default();
@@ -94,7 +131,9 @@ fn main() {
             }
         }
         "version" => println!("lorevinci 3.0.0"),
-        other => println!("orden desconocida: {other} (serve|gift|doctor|import|export|version)"),
+        other => println!(
+            "orden desconocida: {other} (serve|gift|doctor|setup|uninstall|import|export|version)"
+        ),
     }
 }
 

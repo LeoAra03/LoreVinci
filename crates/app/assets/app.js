@@ -420,6 +420,10 @@ function guide() {
     ['9. Tus datos', [
       'Los proyectos, el canon y la configuración viven en la carpeta data/, ignorada por el control de versiones. Puedes borrarla entera para una instalación limpia.',
     ]],
+    ['10. Instalación y desinstalación', [
+      'Con «lv setup» el programa se instala en tu perfil, crea el acceso directo en el menú y el escritorio, y deja el comando disponible en la terminal. Sin privilegios de administrador.',
+      'Con «lv uninstall» se retira todo: accesos directos, PATH, binario y datos. Con «lv uninstall --keep-data» se conservan tus proyectos y se te indica dónde quedan.',
+    ]],
   ];
   for (const [h, paras] of sections) {
     wrap.append(el('h2', '', h));
