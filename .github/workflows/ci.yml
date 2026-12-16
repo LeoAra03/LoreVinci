@@ -54,8 +54,8 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -E "error(\[|:)|panicked|help: message|failed to|couldn't|cannot find" -A 6 -B 2 /tmp/cargo.log \
-            | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' | head -90 || true
+          { echo "=== cola del log de cargo ==="; tail -60 /tmp/cargo.log; } \
+            | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' || true
 
   test:
     runs-on: ubuntu-latest
@@ -133,10 +133,8 @@ jobs:
       - name: publicar log de errores (anotaciones)
         if: failure()
         run: |
-          cat /tmp/build.log /tmp/test.log 2>/dev/null \
-            | sed 's/\x1b\[[0-9;]*m//g' \
-            | grep -E "error(\[|:)|panicked|help: message|failed to|FAILED|assertion|Fallo|FALLO|cannot find|couldn't" -A 6 -B 2 \
-            | head -90 | sed 's/%/%25/g; s/^/::error::/' || true
+          { echo "=== cola del humo ==="; tail -60 /tmp/build.log; echo "=== cola de tests ==="; tail -30 /tmp/test.log; } 2>/dev/null \
+            | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
           name: lv-linux-x64
