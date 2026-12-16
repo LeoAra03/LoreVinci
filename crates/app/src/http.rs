@@ -103,7 +103,7 @@ fn route(req: &Req) -> Route {
         ("POST", ["api", "projects", _, "chapters"]) => Route::Json(|a, id, _| crate::api::chapters(a, id)),
         ("POST", ["api", "projects", _, "chapter"]) => Route::Json(|a, id, b| crate::api::chapter(a, id, b)),
         ("GET", ["api", "projects", _, "export"]) => Route::Download(|a, id| crate::api::export(a, id, "md")),
-        ("GET", _, _) => match p {
+        ("GET", _) => match p {
             "/" | "/studio" | "/play" | "/codex" | "/guide" | "/import" => {
                 Route::Static("text/html; charset=utf-8", crate::web::INDEX)
             }
