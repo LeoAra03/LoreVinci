@@ -46,7 +46,16 @@ jobs:
           pnpm -C ui install
           pnpm -C ui build
       - name: cargo check (workspace)
-        run: cargo check --workspace --all-targets
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo check --workspace --all-targets 2>&1 | tee /tmp/cargo.log
+      - name: anotaciones del error
+        if: failure()
+        shell: bash
+        run: |
+          grep -E "error(\[|:)|panicked|help: message|failed to|couldn't|cannot find" -A 6 -B 2 /tmp/cargo.log \
+            | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' | head -90 || true
 
   test:
     runs-on: ubuntu-latest
@@ -125,7 +134,8 @@ jobs:
         if: failure()
         run: |
           cat /tmp/build.log /tmp/test.log 2>/dev/null \
-            | grep -E "error(\[|:)|warning: unused|FAILED|panicked|assertion|Fallo|FALLO|\+ (test|curl|code=)" -A 2 -B 1 \
+            | sed 's/\x1b\[[0-9;]*m//g' \
+            | grep -E "error(\[|:)|panicked|help: message|failed to|FAILED|assertion|Fallo|FALLO|cannot find|couldn't" -A 6 -B 2 \
             | head -90 | sed 's/%/%25/g; s/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
