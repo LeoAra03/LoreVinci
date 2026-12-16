@@ -13,14 +13,13 @@ use std::process::Command;
 
 pub const APP: &str = "LoreVinci";
 
-const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+const ICON: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <rect width="128" height="128" rx="24" fill="#1b0b1f"/>
   <circle cx="64" cy="64" r="38" fill="none" stroke="#f0b429" stroke-width="8"/>
   <path d="M40 88 L64 40 L88 88" fill="none" stroke="#d7263d" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
-"#;
+</svg>"##;
 
-const PLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+const PLIST: &str = r##"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -33,8 +32,7 @@ const PLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>10.13</string>
 </dict>
-</plist>
-"#;
+</plist>"##;
 
 pub fn home() -> PathBuf {
     std::env::var("HOME")
