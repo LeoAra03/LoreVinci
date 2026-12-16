@@ -1,0 +1,25 @@
+/* static/css/circus.css — el detalle es el tema */
+:root{
+  --plum:#2a0f2e; --red:#d7263d; --gold:#f0b429; --blue:#2d6cdf;
+  --cream:#f6ecd9; --ink:#160a18; --chk: 48px;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; color:var(--cream); font:16px/1.65 "Georgia",serif;
+  background:
+    repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0/var(--chk) var(--chk) ,
+    var(--plum);
+  background-blend-mode:multiply; background-attachment:fixed;
+}
+.marquee{position:fixed;inset:0 0 auto;height:10px;z-index:5;
+  background:radial-gradient(circle,var(--gold) 2px,transparent 3px) 0 0/22px 10px, var(--ink);
+  box-shadow:0 0 18px rgba(240,180,41,.45)}
+nav#mode{position:sticky;top:16px;display:flex;gap:1rem;justify-content:center;z-index:4}
+nav#mode a{background:var(--red);color:#fff;padding:.4rem 1rem;border-radius:999px;
+  text-decoration:none;font-family:system-ui;letter-spacing:.06em;text-transform:uppercase;
+  font-size:.72rem;box-shadow:0 2px 0 var(--ink)}
+#app{max-width:74ch;margin:2rem auto;padding:1.6rem 1.4rem;background:rgba(22,10,24,.86);
+  border:2px solid var(--gold);border-radius:14px;box-shadow:0 0 0 6px rgba(215,38,61,.25),0 20px 60px #000a}
+.habla{font-size:1.05rem;border-left:3px solid var(--gold);padding-left:.9rem}
+.d100{font-family:ui-monospace;background:var(--blue);color:#fff;padding:.1rem .5rem;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
