@@ -28,7 +28,7 @@ fn main() {
     match cmd {
         "serve" | "gift" => {
             let addr = format!("127.0.0.1:{port}");
-            println!("\n  LoreVinci 3.0 — El Circo Digital");
+            println!("\n  LoreVinci — El Circo Digital");
             println!("  http://{addr}\n");
             println!("  Estudio:  http://{addr}/studio");
             println!("  Función:  http://{addr}/play");
