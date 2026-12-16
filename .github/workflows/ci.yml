@@ -38,50 +38,56 @@ jobs:
         run: set -o pipefail && cargo test --release --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/test.log
       - name: 3. servidor y API
         run: |
+          exec > >(tee -a /tmp/build.log) 2>&1
           set -o pipefail
+          echo "== servidor =="
           LV=./target/x86_64-unknown-linux-musl/release/lv
           $LV version
           $LV doctor
           $LV serve --port 8099 &
           sleep 1
-          curl -sf http://127.0.0.1:8099/ | grep -q LoreVinci
-          curl -sf http://127.0.0.1:8099/app.js | grep -q router
-          curl -sf http://127.0.0.1:8099/app.css | grep -q marquee
-          curl -sf http://127.0.0.1:8099/api/health | grep -q ok
-          curl -sf http://127.0.0.1:8099/api/presets | grep -q circo
-          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8099/ruta/spa); test "$code" = "200"
-          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8099/noexiste.css); test "$code" = "404"
+          curl -sf http://127.0.0.1:8099/ | grep -q LoreVinci; echo "index $?"
+          curl -sf http://127.0.0.1:8099/app.js | grep -q router; echo "js $?"
+          curl -sf http://127.0.0.1:8099/app.css | grep -q marquee; echo "css $?"
+          curl -sf http://127.0.0.1:8099/api/health | grep -q ok; echo "health $?"
+          curl -sf http://127.0.0.1:8099/api/presets | grep -q circo; echo "presets $?"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8099/ruta/spa); test "$code" = "200"; echo "spa $code"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8099/noexiste.css); test "$code" = "404"; echo "404 $code"
           echo "servidor ok"
       - name: 4. setup y uninstall (humo)
         run: |
+          exec > >(tee -a /tmp/build.log) 2>&1
           set -o pipefail
+          echo "== setup/uninstall =="
           LV=$(realpath ./target/x86_64-unknown-linux-musl/release/lv)
           export HOME=$PWD/_home
           mkdir -p "$HOME"
           $LV setup
-          test -f "$HOME/.local/share/lorevinci/lv"
-          test -x "$HOME/.local/share/lorevinci/lorevinci.sh"
-          test -f "$HOME/.local/share/lorevinci/lorevinci.svg"
-          test -f "$HOME/.local/share/applications/lorevinci.desktop"
-          test -L "$HOME/.local/bin/lv"
-          "$HOME/.local/bin/lv" version | grep -q lorevinci
+          echo "setup $? $HOME"
+          ls -la "$HOME/.local/share/lorevinci" "$HOME/.local/bin" "$HOME/.local/share/applications" 2>&1
+          test -f "$HOME/.local/share/lorevinci/lv"; echo "bin $?"
+          test -x "$HOME/.local/share/lorevinci/lorevinci.sh"; echo "sh $?"
+          test -f "$HOME/.local/share/lorevinci/lorevinci.svg"; echo "svg $?"
+          test -f "$HOME/.local/share/applications/lorevinci.desktop"; echo "desktop $?"
+          test -L "$HOME/.local/bin/lv"; echo "symlink $?"
+          "$HOME/.local/bin/lv" version | grep -q lorevinci; echo "run $?"
           $LV uninstall
-          test ! -e "$HOME/.local/share/lorevinci"
-          test ! -e "$HOME/.local/share/applications/lorevinci.desktop"
-          test ! -e "$HOME/.local/bin/lv"
+          test ! -e "$HOME/.local/share/lorevinci"; echo "gone $?"
+          test ! -e "$HOME/.local/share/applications/lorevinci.desktop"; echo "desktop gone $?"
+          test ! -e "$HOME/.local/bin/lv"; echo "symlink gone $?"
           $LV uninstall
           $LV setup --no-shortcut
-          test -f "$HOME/.local/share/lorevinci/lv"
-          test ! -e "$HOME/.local/share/applications/lorevinci.desktop"
+          test -f "$HOME/.local/share/lorevinci/lv"; echo "bin2 $?"
+          test ! -e "$HOME/.local/share/applications/lorevinci.desktop"; echo "desktop absent $?"
           $LV uninstall --keep-data
-          test -d "$HOME/.local/share/lorevinci/data"
-          test ! -e "$HOME/.local/share/lorevinci/lv"
+          test -d "$HOME/.local/share/lorevinci/data"; echo "data kept $?"
+          test ! -e "$HOME/.local/share/lorevinci/lv"; echo "bin gone $?"
           echo "setup/uninstall ok"
       - name: publicar log de errores (anotaciones)
         if: failure()
         run: |
           cat /tmp/build.log /tmp/test.log 2>/dev/null \
-            | grep -E "FAILED|panicked|assertion|left|right|error\[|^error|FAIL|error:" -A 3 -B 1 \
+            | grep -E "== |\\\$\\?|exit code|FAILED|panicked|assertion|left|right|error\\[|^error|FAIL|error:" -A 2 -B 1 \
             | head -90 | sed 's/%/%25/g; s/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
