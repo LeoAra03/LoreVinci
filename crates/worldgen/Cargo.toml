@@ -1,0 +1,8 @@
+[package]
+name = "worldgen"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Compilador de mundos de LoreVinci: tópico a mundo sellado. Determinista, sin LLM."
+
+[dependencies]

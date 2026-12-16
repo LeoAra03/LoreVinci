@@ -1,0 +1,8 @@
+[package]
+name = "export"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Exportación de LoreVinci: Markdown, HTML, DOCX, EPUB 3, PDF por impresión y JSON de proyecto."
+
+[dependencies]

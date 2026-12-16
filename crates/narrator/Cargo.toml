@@ -1,0 +1,8 @@
+[package]
+name = "narrator"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Narrador procedural de LoreVinci: gramática de escena, bancos de texto, voces y medidor de estilo. Sin LLM."
+
+[dependencies]

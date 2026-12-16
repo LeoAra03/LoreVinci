@@ -1,9 +1,30 @@
-## LoreVinci 3.0 — El Circo Digital
+## LoreVinci — El Circo Digital
 
-Motor de escritura y novela visual con mundo vivo. Cada personaje tiene su propia mente:
-percibe solo lo que ve, decide con su tic, recuerda y actúa aunque no estés.
+Aplicación de escritorio para fanfics largos y para MundoRol (novela visual +
+RPG táctico + mundo vivo). Todo el estado, la narración y el azar son
+procedurales y deterministas en Rust: ningún turno necesita red ni ningún
+LLM. Un endpoint compatible OpenAI es una mejora opcional, nunca un requisito.
 
-### Arrancar
+### Estructura (4.0)
+
+    crates/engine     núcleo determinista (rng, dados, arcos, plantilla, muerte)
+    crates/worldgen   compilador de mundos (tópico → mundo sellado)
+    crates/narrator   narrador procedural (gramática, bancos, voces, medidor)
+    crates/store      persistencia (SQLite con FTS5)
+    crates/export     Markdown, HTML, DOCX, EPUB 3, PDF, JSON de proyecto
+    crates/cli        binario lv: serve, gift, doctor, setup, uninstall, export
+    crates/app        shell de escritorio (Tauri 2)
+    ui/               interfaz (Svelte 5 + TypeScript + Vite 6)
+
+Documentación de arquitectura en `docs/ARCHITECTURE.md`; los criterios de
+aceptación en `docs/CRITERIOS.md` son contrato.
+
+### Escritorio
+
+    pnpm -C ui install && pnpm -C ui build
+    cargo run -p lorevinci
+
+### CLI (servidor local y demo web)
 
     cargo run --release -p lv -- gift
 

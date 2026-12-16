@@ -1,3 +1,15 @@
+## Dependencias de compilación
+
+- Tauri 2 (`tauri`, `tauri-build`) — Apache-2.0 / MIT. Shell de escritorio.
+- Svelte 5 — MIT. Interfaz (`ui/`).
+- Vite 6 y `@sveltejs/vite-plugin-svelte` — MIT. Construcción de la interfaz.
+- TypeScript — Apache-2.0. Tipos de la interfaz.
+- `svelte-check` — MIT. Comprobación estática de la interfaz.
+- `serde`, `serde_json` — MIT o Apache-2.0. Serialización en el CLI.
+- `rusqlite` (bundled), `epub-builder` o `rbook`, `ureq` o `reqwest` con
+  `rustls` — pendientes de incorporar en fases posteriores; se anotan aquí en
+  el mismo commit que se añadan.
+
 ## Inspiración visual (MIT / libre)
 - Animista — keyframes de entrada y shake.
 - Hover.css — patrones de elevación en hover.
