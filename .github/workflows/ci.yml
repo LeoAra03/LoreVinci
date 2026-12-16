@@ -54,7 +54,8 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          { echo "=== cola del log de cargo ==="; tail -60 /tmp/cargo.log; } \
+          { echo "=== errores de cargo ==="; grep -B3 -A10 "^error" /tmp/cargo.log | head -120; \
+            echo "=== cola del log de cargo ==="; tail -30 /tmp/cargo.log; } \
             | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' || true
 
   test:
@@ -159,7 +160,8 @@ jobs:
       - name: publicar log de errores (anotaciones)
         if: failure()
         run: |
-          { echo "=== cola del humo ==="; tail -60 /tmp/build.log; echo "=== cola de tests ==="; tail -30 /tmp/test.log; } 2>/dev/null \
+          { echo "=== errores de cargo ==="; grep -B3 -A10 "^error" /tmp/test.log /tmp/build.log | head -120; \
+            echo "=== cola del humo ==="; tail -30 /tmp/build.log; echo "=== cola de tests ==="; tail -20 /tmp/test.log; } 2>/dev/null \
             | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:

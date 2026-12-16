@@ -70,7 +70,8 @@ fn build_run(
         lv_core::book::outline(&mut run, 8);
         lv_core::book::make_chapters(&mut run);
     } else {
-        run.log_entry("host", "El Presentador", &run.host_line.clone(), "host");
+        let linea = run.host_line.clone();
+        run.log_entry("host", "El Presentador", &linea, "host");
     }
     Ok(run)
 }
