@@ -68,8 +68,9 @@ Estado actual tras la primera sesión (§19 del encargo):
 |---|---|
 | `crates/engine` | Migra de `lv-engine` con paridad (tests `parity.rs` y `engine.rs`) |
 | `crates/cli` | Migra del binario `lv` 3.0 (serve, gift, doctor, setup, uninstall, import, export, version) |
-| `crates/app` | Shell Tauri 2 con ventana, menú nativo y ruta vacía |
-| `crates/{worldgen,narrator,store,export}` | Creados con README y test trivial |
+| `crates/app` | Shell Tauri 2: ventana, menú nativo y comandos IPC del Anexo E sobre `store` (F1c) |
+| `crates/store` | F1c: SQLite (`rusqlite` bundled, FTS5), migraciones del Anexo A, documento atómico, copias con rotación de cinco, export/import con verificación SHA-256 |
+| `crates/{worldgen,narrator,export}` | Creados con README y test trivial |
 | `ui/` | Sistema de diseño F1b: tokens, seis temas (claro y oscuro), editor de temas con validación AA, escala de texto y shell con navegación |
 | `crates/core` | Sigue existiendo (motor 3.0); sus módulos se portan a `engine` en F1 |
 
@@ -235,6 +236,17 @@ origen de azar y todo error es recuperable salvo `SealedProject`.
    aparte. Un tema personalizado es un documento del Anexo N y fija su modo.
    Los seis pares de contraste obligatorios se validan en tests y en vivo en
    el editor, que rechaza con mensaje (Anexo N).
-7. **Persistencia de la apariencia.** Durante F1 vive en el almacén del
-   webview (localStorage); al llegar `crates/store` (F1c) se mueve a SQLite
-   sin tocar la interfaz.
+7. **Persistencia de la apariencia.** El tema, el modo, la escala y los temas
+   personalizados se guardan en la tabla `setting` (clave `apariencia`) vía
+   `setting.set`, con espejo local para pintar al instante y `syncFromStore`
+   al arrancar (cumplido en F1c). Sin shell conectado, el espejo es un no-op.
+8. **Persistencia de las obras (F1c).** `crates/store` no depende de
+   `lv-core`: guarda el documento de la obra como JSON canónico (claves
+   ordenadas), firmado con SHA-256 propio (sin dependencias); las tablas
+   relacionales del Anexo A guardan metadatos, canon, hechos, copias y
+   registro. Escritura atómica (`.tmp` + renombrar), borrado suave y rotación
+   de cinco copias. Los PRAGMA del Anexo A viven en la capa de conexión, no
+   en las migraciones (una migración no puede cambiar el modo de journal
+   dentro de su transacción). Identificadores de texto con marca de tiempo
+   ordenable; nunca `thread_rng`. El CLI conserva su `data/` propio; el shell
+   usa el directorio de datos de la aplicación (cada binario, su ámbito).

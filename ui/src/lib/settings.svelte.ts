@@ -1,8 +1,8 @@
-// Ajustes de apariencia con persistencia local y aplicación al documento.
+// Ajustes de apariencia: tema, modo y escala.
 //
-// La persistencia vive en el almacén del webview (localStorage) durante F1;
-// con el crate `store` (SQLite) se moverá a la capa de comandos sin tocar la
-// UI: aquí solo cambia la función de lectura/escritura.
+// La sesión usa el almacén del webview para pintar al instante; cada cambio
+// se espeja además en la base del escritorio vía `setting.set` (decisión 7) y
+// al arrancar se trae lo guardado con `syncFromStore`.
 
 import {
   BUILTIN_THEMES,
@@ -12,6 +12,7 @@ import {
   type ThemeTokens,
   TOKEN_KEYS,
 } from "./theme";
+import { ipc } from "./ipc";
 import { stepScale } from "./textscale";
 
 export type ModeSetting = ThemeMode | "auto";
@@ -63,6 +64,30 @@ function persist(): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   } catch {
     // El almacén puede estar lleno o bloqueado: la sesión sigue funcionando.
+  }
+  // Espejo en la base del escritorio (decisión 7): mejor esfuerzo, nunca
+  // bloquea ni rompe la sesión si no hay shell conectado.
+  void ipc("setting.set", {
+    key: "apariencia",
+    value: JSON.stringify({
+      themeId: settings.themeId,
+      mode: settings.mode,
+      scale: settings.scale,
+      customThemes: settings.customThemes,
+    }),
+  });
+}
+
+/** Trae la apariencia guardada en el escritorio (gana sobre la local). */
+export async function syncFromStore(): Promise<void> {
+  const env = await ipc<{ value: string | null }>("setting.get", {
+    key: "apariencia",
+  });
+  if (!env.ok || !env.data.value) return;
+  try {
+    patch(JSON.parse(env.data.value) as Partial<Settings>);
+  } catch {
+    // Valor ilegible: se conserva la apariencia actual.
   }
 }
 
@@ -118,6 +143,7 @@ export function applyAppearance(): void {
 /** Lectura inicial al arrancar, antes de pintar. */
 export function initSettings(): void {
   applyAppearance();
+  void syncFromStore();
   if (typeof window !== "undefined") {
     window
       .matchMedia("(prefers-color-scheme: dark)")
@@ -129,6 +155,16 @@ export function initSettings(): void {
 
 export function setTheme(id: string): void {
   settings.themeId = id;
+  persist();
+  applyAppearance();
+}
+
+/** Cambia varios ajustes a la vez (modo de desarrollo o migración). */
+export function patch(partial: Partial<Settings>): void {
+  if (partial.themeId !== undefined) settings.themeId = partial.themeId;
+  if (partial.mode !== undefined) settings.mode = partial.mode;
+  if (partial.scale !== undefined) settings.scale = partial.scale;
+  if (partial.customThemes !== undefined) settings.customThemes = partial.customThemes;
   persist();
   applyAppearance();
 }

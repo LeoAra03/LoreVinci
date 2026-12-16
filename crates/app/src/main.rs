@@ -7,18 +7,46 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod commands;
+
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
 use tauri::Manager;
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            // data/ se crea sola (mandato 3.0): la base vive en el directorio
+            // de datos de la aplicación; el CLI conserva su data/ local.
+            let dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::path::PathBuf::from("data"));
+            let state = commands::AppState::new(&dir)
+                .expect("no se pudo abrir la base de datos de LoreVinci");
+            app.manage(state);
+
             let quit = PredefinedMenuItem::quit(app, Some("Salir"))?;
             let sep = PredefinedMenuItem::separator(app)?;
             let file = Submenu::with_items(app, "Archivo", true, &[&sep, &quit])?;
             app.set_menu(Menu::with_items(app, &[&file])?)?;
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![
+            commands::project_create,
+            commands::project_list,
+            commands::project_open,
+            commands::project_save,
+            commands::project_close,
+            commands::project_rename,
+            commands::project_delete,
+            commands::project_snapshot,
+            commands::project_restore,
+            commands::project_export,
+            commands::project_import,
+            commands::preset_list,
+            commands::setting_get,
+            commands::setting_set
+        ])
         .run(tauri::generate_context!())
         .expect("no se pudo arrancar la aplicación");
 }

@@ -6,3 +6,8 @@ license.workspace = true
 description = "Persistencia de LoreVinci: SQLite embebido con FTS5, migraciones versionadas y copias de seguridad."
 
 [dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
