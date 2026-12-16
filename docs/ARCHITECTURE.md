@@ -70,7 +70,7 @@ Estado actual tras la primera sesión (§19 del encargo):
 | `crates/cli` | Migra del binario `lv` 3.0 (serve, gift, doctor, setup, uninstall, import, export, version) |
 | `crates/app` | Shell Tauri 2 con ventana, menú nativo y ruta vacía |
 | `crates/{worldgen,narrator,store,export}` | Creados con README y test trivial |
-| `ui/` | Scaffold Svelte 5 + Vite 6 con ruta inicial vacía |
+| `ui/` | Sistema de diseño F1b: tokens, seis temas (claro y oscuro), editor de temas con validación AA, escala de texto y shell con navegación |
 | `crates/core` | Sigue existiendo (motor 3.0); sus módulos se portan a `engine` en F1 |
 
 Pendiente de consolidación, en este orden:
@@ -228,3 +228,13 @@ origen de azar y todo error es recuperable salvo `SealedProject`.
    (`crates/{web,mind,author,rng,llm,lv}`), sustituidos por el árbol nuevo.
    El runtime JS de la raíz se retira cuando existan sus fixtures de paridad
    (regla §15: la paridad no se rompe sin actualizar fixtures).
+6. **Temas y modo.** El Anexo N define el documento de tema (un modo, quince
+   tokens) y §8 pide «modo claro, oscuro y automático por separado del tema».
+   Lectura aplicada: cada tema integrado es una familia con variante clara y
+   oscura (los seis cumplen el contrato en ambas variantes); el modo se elige
+   aparte. Un tema personalizado es un documento del Anexo N y fija su modo.
+   Los seis pares de contraste obligatorios se validan en tests y en vivo en
+   el editor, que rechaza con mensaje (Anexo N).
+7. **Persistencia de la apariencia.** Durante F1 vive en el almacén del
+   webview (localStorage); al llegar `crates/store` (F1c) se mueve a SQLite
+   sin tocar la interfaz.

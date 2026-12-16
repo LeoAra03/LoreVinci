@@ -1,5 +1,19 @@
 <script lang="ts">
-  // Ruta inicial de la biblioteca. El contenido llega con la F1b.
+  // Ruta de Inicio.
 </script>
 
-<section aria-label="Biblioteca"></section>
+<svelte:head>
+  <title>Inicio · LoreVinci</title>
+</svelte:head>
+
+<section aria-labelledby="ruta-title">
+  <h1 id="ruta-title">Inicio</h1>
+  <p class="prose">Tu biblioteca y la obra abierta. La primera ejecución arranca aquí con una obra de ejemplo.</p>
+  <p class="small">Contenido en preparación.</p>
+</section>
+
+<style>
+  section {
+    max-width: 860px;
+  }
+</style>

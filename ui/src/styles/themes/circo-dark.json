@@ -1,0 +1,22 @@
+{
+  "id": "circo",
+  "name": "Circo",
+  "mode": "dark",
+  "tokens": {
+    "bg": "#1b1022",
+    "bg-soft": "#251733",
+    "surface": "#2f1e40",
+    "text": "#f4ecf9",
+    "text-soft": "#cbb9dc",
+    "accent": "#f0b429",
+    "accent-ink": "#241530",
+    "line": "#4a2f63",
+    "focus": "#ffd166",
+    "ok": "#74c47c",
+    "warn": "#e8b84a",
+    "bad": "#e35d6a",
+    "ok-ink": "#0e2410",
+    "warn-ink": "#2e2205",
+    "bad-ink": "#2c0b10"
+  }
+}

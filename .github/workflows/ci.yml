@@ -78,6 +78,13 @@ jobs:
           pnpm -C ui install
           pnpm -C ui build
           pnpm -C ui check
+          pnpm -C ui test
+          size=$(cat ui/dist/assets/*.js ui/dist/assets/*.css | gzip -9 | wc -c)
+          echo "bundle de UI comprimido: $size bytes"
+          if [ "$size" -ge 409600 ]; then
+            echo "::error::el bundle de UI supera los 400 KB comprimidos"
+            exit 1
+          fi
       - name: 1. tests del workspace
         run: set -o pipefail && cargo test --workspace --all-targets 2>&1 | tee /tmp/test.log
       - name: 2. soak (ignorados)

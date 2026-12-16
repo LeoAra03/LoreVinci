@@ -1,0 +1,22 @@
+{
+  "id": "bosque",
+  "name": "Bosque",
+  "mode": "light",
+  "tokens": {
+    "bg": "#f3f7f2",
+    "bg-soft": "#e5ede2",
+    "surface": "#ffffff",
+    "text": "#1e2b1f",
+    "text-soft": "#55685a",
+    "accent": "#386b3c",
+    "accent-ink": "#eef6ed",
+    "line": "#c9d8c8",
+    "focus": "#2f7d38",
+    "ok": "#2e7d32",
+    "warn": "#8a6100",
+    "bad": "#c62828",
+    "ok-ink": "#eef6ee",
+    "warn-ink": "#faf3e0",
+    "bad-ink": "#fbeeee"
+  }
+}

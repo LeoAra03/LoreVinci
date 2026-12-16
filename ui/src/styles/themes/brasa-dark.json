@@ -1,0 +1,22 @@
+{
+  "id": "brasa",
+  "name": "Brasa",
+  "mode": "dark",
+  "tokens": {
+    "bg": "#140d0b",
+    "bg-soft": "#1e1310",
+    "surface": "#2a1a15",
+    "text": "#f3e3da",
+    "text-soft": "#c4a99c",
+    "accent": "#e0562f",
+    "accent-ink": "#1a0c08",
+    "line": "#43281f",
+    "focus": "#ff8a5c",
+    "ok": "#6fbf73",
+    "warn": "#e0b02f",
+    "bad": "#e05050",
+    "ok-ink": "#0e2410",
+    "warn-ink": "#2b2005",
+    "bad-ink": "#2b0b0e"
+  }
+}
