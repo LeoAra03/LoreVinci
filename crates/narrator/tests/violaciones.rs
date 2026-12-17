@@ -65,13 +65,16 @@ fn cien_escenas_sin_violaciones() {
 
         // Anexo H: trigramas reciclados por debajo del 4 % (el buffer lo
         // lleva la propia obra: el motor es el único dueño del estado).
-        let historial: String = run
+        // La escena actual ya está registrada en el log: se mide contra lo
+        // anterior, que es contra lo que compuso el narrador.
+        let mut previas: Vec<&str> = run
             .log
             .iter()
             .filter(|e| e.kind == "narracion")
             .map(|e| e.text.as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+            .collect();
+        previas.pop();
+        let historial = previas.join(" ");
         let buffer = antirep::buffer_sesion(&historial);
         let reciclado = antirep::reciclado(&n.texto, &buffer);
         assert!(
