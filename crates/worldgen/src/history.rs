@@ -39,11 +39,12 @@ const CIERRES: [&str; 6] = [
 pub fn hito(topico: &Topico, rng: &mut Rng, i: usize) -> Hito {
     let mut r = rng.fork(&format!("hist:{i}"));
     let clave = topico.claves[i % topico.claves.len()];
+    let fam = crate::lexicon::familia(&mut r);
     let texto = format!(
         "La {} {} {} {}",
         clave,
         VERBOS[r.range(VERBOS.len() as u32) as usize],
-        crate::lexicon::toponimo(&mut r, crate::lexicon::familia(&mut r)),
+        crate::lexicon::toponimo(&mut r, fam),
         CIERRES[r.range(CIERRES.len() as u32) as usize]
     );
     Hito {

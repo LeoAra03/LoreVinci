@@ -58,17 +58,17 @@ pub fn lugares(topico: &Topico, rng: &mut Rng) -> Vec<Lugar> {
 /// Mapa SVG determinista de los lugares (640x360, sin scripts).
 pub fn mapa_svg(lugares: &[Lugar], titulo: &str) -> String {
     let mut s = String::new();
-    s.push_str(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img">"#);
+    s.push_str(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img">"##);
     s.push_str(&format!("<title>{}</title>", crate::escape(titulo)));
-    s.push_str(r#"<rect width="640" height="360" fill="#101820"/>"#);
+    s.push_str(r##"<rect width="640" height="360" fill="#101820"/>"##);
     for l in lugares {
         let cx = 32 + (l.x as f64 / 100.0) * 576.0;
         let cy = 32 + (l.y as f64 / 100.0) * 296.0;
         s.push_str(&format!(
-            r#"<circle cx="{cx:.1}" cy="{cy:.1}" r="7" fill="#e0b25c" stroke="#101820" stroke-width="2"/>"#
+            r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="7" fill="#e0b25c" stroke="#101820" stroke-width="2"/>"##
         ));
         s.push_str(&format!(
-            r#"<text x="{:.1}" y="{:.1}" fill="#e8e2d4" font-size="13" font-family="serif">{}</text>"#,
+            r##"<text x="{:.1}" y="{:.1}" fill="#e8e2d4" font-size="13" font-family="serif">{}</text>"##,
             cx + 10.0,
             cy + 4.0,
             crate::escape(&l.nombre)
