@@ -7,6 +7,7 @@
 //! diacríticas combinantes (U+0300–U+036F).
 
 /// Tópico jugable: la entrada del compilador de mundos.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Topico {
     pub id: &'static str,
     pub titulo: &'static str,
