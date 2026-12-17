@@ -36,8 +36,8 @@ fn editar_y_descartar_con_ids_estables() {
     assert_eq!(b.hitos.len(), 5);
 
     // Piezas inexistentes: error, nunca pánico.
-    assert_eq!(b.editar(Seccion::Elenco, "p9", "x"), Err(Error::NoEncontrado));
-    assert_eq!(b.descartar(Seccion::Facciones, "f9"), Err(Error::NoEncontrado));
+    assert_eq!(b.editar(Seccion::Elenco, "p99", "x"), Err(Error::NoEncontrado));
+    assert_eq!(b.descartar(Seccion::Facciones, "f99"), Err(Error::NoEncontrado));
 }
 
 #[test]
