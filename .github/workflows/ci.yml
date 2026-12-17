@@ -162,7 +162,7 @@ jobs:
           for f in /tmp/test.log /tmp/soak.log /tmp/build.log; do
             [ -f "$f" ] || continue
             L=$(sed 's/\x1b\[[0-9;]*m//g' "$f")
-            DET=$(printf '%s' "$L" | grep -E "DORADAS|panicked|test result: FAILED|assertion" | head -c 5500 | tr '\n' '|')
+            DET=$(printf '%s' "$L" | grep -E -A3 "DORADAS|panicked|test result: FAILED|assertion" | head -c 5500 | tr '\n' '|')
             [ -n "$DET" ] || DET=$(printf '%s' "$L" | grep -E -B1 -A6 "^error|error\[" | head -c 5500 | tr '\n' '|')
             [ -n "$DET" ] || continue
             { echo -n "FALLO-$f "; echo -n "$DET"; } | sed 's/%/%25/g' | { read -r linea; echo "::error::$linea"; } || true

@@ -141,7 +141,9 @@ fn frase_accion(raw: &str) -> String {
     )
 }
 
-/// Capa 3: viste un diálogo con la voz del NPC que esté en escena.
+/// Capa 3: viste un diálogo con la voz del NPC que esté en escena. La
+/// muletilla se integra dentro de la frase («…», dice X, muletilla.) para
+/// no crear frases por debajo de las 6 palabras (§5.8).
 fn vestir_voz(frase: &str, run: &Run, rng: &mut Rng) -> String {
     let elenco: Vec<&lv_engine::game::model::Character> =
         run.onstage().into_iter().filter(|c| !c.ghost).collect();
@@ -149,12 +151,24 @@ fn vestir_voz(frase: &str, run: &Run, rng: &mut Rng) -> String {
         return frase.to_string();
     }
     let c = elenco[rng.range(elenco.len() as u32) as usize];
-    let tic = c.traits.tic.trim();
+    let tic = c
+        .traits
+        .tic
+        .trim()
+        .trim_end_matches(['.', '!', '?', '…'])
+        .trim();
     if tic.is_empty() {
-        frase.to_string()
-    } else {
-        format!("{} {}", tic, frase)
+        return frase.to_string();
     }
+    // Guarda: la frase vestida nunca sale del rango 6–22.
+    if banks::palabras(frase) + banks::palabras(tic) + 1 > 22 {
+        return frase.to_string();
+    }
+    let sin_cierre = frase.trim().trim_end_matches(['.', '!', '?']);
+    format!(
+        "{sin_cierre}, {}.",
+        lv_engine::game::text::lower_first(tic)
+    )
 }
 
 /// Compone la escena completa para una tirada dada (capas 1–3).
