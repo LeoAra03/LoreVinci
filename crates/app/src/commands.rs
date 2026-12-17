@@ -252,6 +252,165 @@ pub fn project_import(state: State<'_, AppState>, text: String) -> Value {
     }
 }
 
+// ---------- estudio de escritura (F5, sin LLM) ----------
+
+fn studio_run(state: &AppState, project_id: &str) -> Result<Run, Value> {
+    let document = match state.open_runs.lock() {
+        Ok(open) => open.get(project_id).cloned(),
+        Err(_) => return Err(err("estado_bloqueado", "no se pudo abrir la obra", true)),
+    };
+    let document = match document {
+        Some(document) => document,
+        None => match state.store.load_document(project_id) {
+            Ok(document) => document,
+            Err(error) => return Err(err_from(&error)),
+        },
+    };
+    serde_json::from_value(document)
+        .map_err(|error| err("obra_invalida", &error.to_string(), false))
+}
+
+fn save_studio_run(
+    state: &AppState,
+    project_id: &str,
+    run: &Run,
+    reason: &str,
+) -> Result<Value, Value> {
+    let document = serde_json::to_value(run)
+        .map_err(|error| err("serializacion", &error.to_string(), false))?;
+    state
+        .store
+        .save_document(project_id, &document, reason)
+        .map_err(|error| err_from(&error))?;
+    match state.open_runs.lock() {
+        Ok(mut open) => {
+            open.insert(project_id.to_string(), document);
+        }
+        Err(_) => {
+            return Err(err(
+                "estado_bloqueado",
+                "el texto se guardó, pero la sesión debe reabrirse",
+                true,
+            ))
+        }
+    }
+    Ok(json!({ "run": run }))
+}
+
+#[tauri::command]
+pub fn studio_get(state: State<'_, AppState>, project_id: String) -> Value {
+    match studio_run(&state, &project_id) {
+        Ok(run) if run.mode == Mode::Write => ok(json!({ "run": run })),
+        Ok(_) => err(
+            "no_es_estudio",
+            "esta obra no es un proyecto de escritura",
+            true,
+        ),
+        Err(error) => error,
+    }
+}
+
+#[tauri::command]
+pub fn studio_chapter_save(
+    state: State<'_, AppState>,
+    project_id: String,
+    chapter_id: String,
+    title: String,
+    goal: String,
+    paragraphs: Vec<String>,
+) -> Value {
+    if title.trim().is_empty()
+        || title.chars().count() > 160
+        || goal.chars().count() > 1000
+        || paragraphs.len() > 2000
+        || paragraphs.iter().any(|p| p.chars().count() > 20_000)
+    {
+        return err(
+            "capitulo_invalido",
+            "revisa título, objetivo y longitud de párrafos",
+            true,
+        );
+    }
+    let mut run = match studio_run(&state, &project_id) {
+        Ok(run) => run,
+        Err(error) => return error,
+    };
+    let chapter = match run
+        .chapters
+        .iter_mut()
+        .find(|chapter| chapter.id == chapter_id)
+    {
+        Some(chapter) => chapter,
+        None => return err("capitulo_no_encontrado", "el capítulo ya no existe", true),
+    };
+    chapter.title = title.trim().to_string();
+    chapter.goal = goal;
+    chapter.paragraphs = paragraphs;
+    chapter.status = "borrador".to_string();
+    run.touch();
+    match save_studio_run(&state, &project_id, &run, "studio_chapter_save") {
+        Ok(data) => ok(data),
+        Err(error) => error,
+    }
+}
+
+#[tauri::command]
+pub fn studio_chapter_draft(
+    state: State<'_, AppState>,
+    project_id: String,
+    chapter_id: String,
+) -> Value {
+    let mut run = match studio_run(&state, &project_id) {
+        Ok(run) => run,
+        Err(error) => return error,
+    };
+    let Some(text) = lv_engine::game::book::draft(&mut run, &chapter_id) else {
+        return err(
+            "capitulo_no_encontrado",
+            "no se pudo preparar el borrador",
+            true,
+        );
+    };
+    match save_studio_run(&state, &project_id, &run, "studio_chapter_draft") {
+        Ok(_) => ok(json!({ "run": run, "text": text })),
+        Err(error) => error,
+    }
+}
+
+#[tauri::command]
+pub fn studio_chapter_revise(
+    state: State<'_, AppState>,
+    project_id: String,
+    chapter_id: String,
+    operation: String,
+) -> Value {
+    if !matches!(
+        operation.as_str(),
+        "tighten" | "expand" | "reframe" | "polish"
+    ) {
+        return err(
+            "operacion_invalida",
+            "elige pulir, reducir, expandir o reescribir",
+            true,
+        );
+    }
+    let mut run = match studio_run(&state, &project_id) {
+        Ok(run) => run,
+        Err(error) => return error,
+    };
+    let Some(text) = lv_engine::game::book::revise(&mut run, &chapter_id, &operation) else {
+        return err(
+            "capitulo_vacio",
+            "escribe o genera texto antes de revisarlo",
+            true,
+        );
+    };
+    match save_studio_run(&state, &project_id, &run, "studio_chapter_revise") {
+        Ok(_) => ok(json!({ "run": run, "text": text })),
+        Err(error) => error,
+    }
+}
+
 // ---------- miscelánea ----------
 
 #[tauri::command]
@@ -673,7 +832,7 @@ pub fn world_seal(
     player: Option<String>,
 ) -> Value {
     let draft = match state.world_drafts.lock() {
-        Ok(mut drafts) => match drafts.remove(&draft_id) {
+        Ok(drafts) => match drafts.get(&draft_id).cloned() {
             Some(draft) => draft,
             None => {
                 return err(
@@ -710,6 +869,9 @@ pub fn world_seal(
     }
     if let Ok(mut open) = state.open_runs.lock() {
         open.insert(project.id.clone(), run.clone());
+    }
+    if let Ok(mut drafts) = state.world_drafts.lock() {
+        drafts.remove(&draft_id);
     }
     set_window_title(&app, &format!("LoreVinci — {}", project.title));
     ok(json!({ "project": project, "run": run, "seal_hash": format!("{:016x}", compiled.sellado) }))

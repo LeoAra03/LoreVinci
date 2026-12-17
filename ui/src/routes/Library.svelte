@@ -81,6 +81,7 @@
     }
     title = "";
     premise = "";
+    localStorage.setItem("lorevinci.activeProject", env.data.project.id);
     await refresh();
     say(`Obra creada: ${env.data.project.title}`);
     navigate(kind === "fic" ? "studio" : "mundo-rol");
@@ -92,6 +93,7 @@
       fail(env);
       return;
     }
+    localStorage.setItem("lorevinci.activeProject", project.id);
     say(`Obierta: ${project.title}`);
     navigate(project.kind === "fic" ? "studio" : "mundo-rol");
   }

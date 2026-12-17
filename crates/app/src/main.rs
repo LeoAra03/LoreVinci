@@ -52,6 +52,10 @@ fn main() {
             commands::world_draft_edit,
             commands::world_draft_discard,
             commands::world_seal,
+            commands::studio_get,
+            commands::studio_chapter_save,
+            commands::studio_chapter_draft,
+            commands::studio_chapter_revise,
             commands::setting_get,
             commands::setting_set
         ])

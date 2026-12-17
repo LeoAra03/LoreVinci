@@ -262,6 +262,7 @@ pub struct Ley {
 }
 
 /// Borrador de mundo: las piezas generadas, sus fijados y sus ediciones.
+#[derive(Clone)]
 pub struct Borrador {
     pub topico: &'static Topico,
     pub semilla: String,
