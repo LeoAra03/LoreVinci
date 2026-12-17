@@ -9,6 +9,19 @@
 /// Versión del narrador procedural.
 pub const NARRATOR_VERSION: u32 = 1;
 
+/// Bancos de texto (Anexo B) y blacklist de meta (Anexo H).
+pub mod banks;
+/// Anti-repetición (Anexo H): buffer de sesión, trigramas y aperturas.
+pub mod antirep;
+/// Composición de escena (§5.8, capas 1–3).
+pub mod escena;
+/// Medidor de estilo (Anexo G).
+pub mod medidor;
+/// Pipeline de narración (§5.8, capa 4) y adaptador del bucle §5.7.
+pub mod narrar;
+
+pub use narrar::{narrar, narrar_para, Narracion};
+
 /// Prosa de escena (migrada de `lv-core::prose`, §4): pulido de beats y las
 /// tres operaciones de revisión. F3 escribe sobre esta base las cuatro
 /// capas del §5.8.

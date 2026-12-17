@@ -274,3 +274,16 @@ origen de azar y todo error es recuperable salvo `SealedProject`.
    combate→Experta; Épica queda para los momentos que la pidan. Cada
    término y mapeo es una decisión de diseño propia, parameterizada en
    `Deltas` y `Class` para corregirla cuando el Anexo Q entre en disco.
+11. **Narrador (F3).** Los 12 bancos del Anexo B son corpus estático en
+   `crates/narrator/assets/banks/` (1.310 entradas, generadas una vez con un
+   guion de patrones y commiteadas como dato; el guion no forma parte del
+   producto). La medición de trigramas del Anexo H usa tramas de TRES
+   PALABRAS (no de caracteres), con el buffer de la sesión en las últimas
+   400 palabras narradas, todo derivado del log de la obra: el motor es el
+   único dueño del estado. `S = 100 − 10·meta − 6·aperturas − 2·adv −
+   4·largas` con `adv` = adverbios en -mente y `largas` = frases de más de
+   32 palabras (Anexo G). El fallo se narra con reacciones del mundo: no hay
+   banco de lamentos y el contrato pide narrar, no lamentar. Las 60 escenas
+   doradas (12 por banda) congelan su hash FNV-1a de 64 bits en
+   `crates/narrator/tests/doradas.txt`; el bucle §5.7 acepta narración
+   delegada (`resolve_con`) y `narrator::narrar_para` es el enchufe.

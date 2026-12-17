@@ -105,8 +105,27 @@ impl std::error::Error for EngineError {}
 
 const COMBO_MAX: usize = 200;
 
-/// Un turno = una acción (§5.7). Sin I/O: solo `&mut Run` y su `Rng`.
+/// Función de narración del paso 5 (§5.7): recibe la obra, la intención y la
+/// tirada ya resuelta, y devuelve `(beats, avisos)`. La composición 3.0 del
+/// engine es el valor por defecto; `narrator` (§5.8) se enchufa desde la
+/// capa de comandos con `resolve_con`.
+pub type Narrar<'a> = &'a dyn Fn(&mut Run, &TurnInput, Roll) -> (Vec<String>, Vec<String>);
+
+/// Un turno = una acción (§5.7), con la narración 3.0 de la escena.
 pub fn resolve(run: &mut Run, input: &TurnInput) -> Result<TurnOutput, EngineError> {
+    resolve_con(run, input, &|run, input, roll| {
+        let escena = crate::game::scene::compose(run, &input.raw, Some(roll));
+        (escena.beats, escena.warnings)
+    })
+}
+
+/// Un turno = una acción (§5.7) con narración delegada. Sin I/O: solo
+/// `&mut Run` y su `Rng`.
+pub fn resolve_con(
+    run: &mut Run,
+    input: &TurnInput,
+    narrar: Narrar<'_>,
+) -> Result<TurnOutput, EngineError> {
     // 0. Cierre: la partida cerrada no se reabre.
     if run.closed {
         return Err(EngineError::PartidaCerrada);
@@ -147,7 +166,7 @@ pub fn resolve(run: &mut Run, input: &TurnInput) -> Result<TurnOutput, EngineErr
         .map(|e| e.text.clone())
         .collect();
 
-    // 4. Canon: la acción queda como hecho (con duda si salió mal).
+    // 4. Canon: la acción queda como hecho (con duda si sale mal).
     let mut facts = Vec::new();
     let action = input.raw.trim();
     if !action.is_empty() {
@@ -158,8 +177,15 @@ pub fn resolve(run: &mut Run, input: &TurnInput) -> Result<TurnOutput, EngineErr
         }
     }
 
-    // 5. Narración: la escena compone los beats con la tirada como precio.
-    let scene = crate::game::scene::compose(run, action, Some(roll));
+    // 5. Narración: el narrador compone los beats con la tirada como precio.
+    let (beats, mut notices) = narrar(run, input, roll);
+    notices.extend(
+        run.world
+            .clocks
+            .iter()
+            .filter(|c| c.full())
+            .map(|c| format!("reloj lleno: {}", c.key)),
+    );
 
     // 1 turno = 1 acción.
     run.turn += 1;
@@ -177,11 +203,11 @@ pub fn resolve(run: &mut Run, input: &TurnInput) -> Result<TurnOutput, EngineErr
         .collect();
 
     Ok(TurnOutput {
-        beats: scene.beats,
+        beats,
         events,
-        roll: scene.roll,
+        roll: Some(roll),
         clocks,
         facts,
-        notices: scene.warnings,
+        notices,
     })
 }

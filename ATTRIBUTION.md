@@ -10,6 +10,7 @@
 - `rusqlite` (bundled) — MIT. Base de datos embebida del shell de escritorio.
 - SQLite (amalgamación incluida por `rusqlite/bundled`) — de dominio público.
 - `@tauri-apps/api` — MIT o Apache-2.0. Puente IPC de la interfaz.
+- `toml` — MIT o Apache-2.0. Lectura de los bancos de texto (Anexo B).
 - `vitest` — MIT. Pruebas de la interfaz.
 - `epub-builder` o `rbook`, `ureq` o `reqwest` con `rustls` — pendientes de
   incorporar en fases posteriores; se anotan aquí en el mismo commit que se

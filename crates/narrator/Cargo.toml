@@ -7,3 +7,5 @@ description = "Narrador procedural de LoreVinci: gramática de escena, bancos de
 
 [dependencies]
 lv-engine = { path = "../engine" }
+serde.workspace = true
+toml = "0.8"

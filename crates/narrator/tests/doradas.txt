@@ -1,0 +1,1 @@
+# doradas (id hash-fnv64). Congeladas tras la primera corrida de CI.
