@@ -54,7 +54,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          { echo -n "ERRORES-CARGO "; sed 's/\x1b\[[0-9;]*m//g' /tmp/cargo.log | grep -B2 -A8 "error\[|^error\|expected" | head -c 4000 | tr '\n' '|'; } \
+          { echo -n "ERRORES-CARGO "; sed 's/\x1b\[[0-9;]*m//g' /tmp/cargo.log | grep -E -B2 -A8 "error|expected" | head -c 4000 | tr '\n' '|'; } \
             | sed 's/%/%25/g' | { read -r linea; echo "::error::$linea"; } || true
 
   test:
@@ -161,7 +161,7 @@ jobs:
         run: |
           for f in /tmp/test.log /tmp/soak.log /tmp/build.log; do
             [ -f "$f" ] || continue
-            { echo -n "FALLO-$f "; sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -B2 -A8 "error\[|^error\|panicked\|assertion\|DORADAS-POR-CONGELAR" | head -c 4000 | tr '\n' '|'; } \
+            { echo -n "FALLO-$f "; sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E -B2 -A8 "error|panicked|assertion|DORADAS-POR-CONGELAR" | head -c 4000 | tr '\n' '|'; } \
               | sed 's/%/%25/g' | { read -r linea; [ -n "$linea" ] && echo "::error::$linea"; } || true
           done
       - uses: actions/upload-artifact@v4
