@@ -16,6 +16,9 @@ fn reroldar_cambia_la_pieza_y_respeta_fijados() {
     b.fijar(Seccion::Lugares, "l1").unwrap();
     assert_eq!(b.reroldar(Seccion::Lugares, "l1"), Err(Error::Fijado));
     assert_eq!(b.descartar(Seccion::Lugares, "l1"), Err(Error::Fijado));
+    b.desfijar(Seccion::Lugares, "l1").unwrap();
+    assert!(!b.fijados.contains("l1"));
+    b.reroldar(Seccion::Lugares, "l1").unwrap();
 }
 
 #[test]

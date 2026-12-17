@@ -19,6 +19,7 @@ use store::{Store, StoreError};
 pub struct AppState {
     pub store: Store,
     pub open_runs: Mutex<HashMap<String, Value>>,
+    pub world_drafts: Mutex<HashMap<String, worldgen::Borrador>>,
 }
 
 impl AppState {
@@ -26,6 +27,7 @@ impl AppState {
         Ok(AppState {
             store: Store::open(root)?,
             open_runs: Mutex::new(HashMap::new()),
+            world_drafts: Mutex::new(HashMap::new()),
         })
     }
 }
@@ -391,6 +393,326 @@ pub fn world_compile(
             "sources": format!("{:?}", compiled.fuentes.estado)
         }
     }))
+}
+
+fn world_section(name: &str) -> Result<worldgen::Seccion, Value> {
+    match name {
+        "places" | "lugares" => Ok(worldgen::Seccion::Lugares),
+        "cast" | "elenco" => Ok(worldgen::Seccion::Elenco),
+        "factions" | "facciones" => Ok(worldgen::Seccion::Facciones),
+        "laws" | "leyes" => Ok(worldgen::Seccion::Leyes),
+        "history" | "hitos" => Ok(worldgen::Seccion::Hitos),
+        _ => Err(err(
+            "seccion_invalida",
+            "sección de borrador desconocida",
+            true,
+        )),
+    }
+}
+
+fn world_draft_value(id: &str, draft: &worldgen::Borrador) -> Value {
+    let places: Vec<Value> = draft
+        .lugares
+        .iter()
+        .map(|place| {
+            json!({
+                "id": place.id, "name": place.nombre, "kind": place.tipo, "biome": place.bioma,
+                "resource": place.recurso, "elevation": place.elevacion,
+                "pinned": draft.fijados.contains(&place.id)
+            })
+        })
+        .collect();
+    let cast: Vec<Value> = draft
+        .elenco
+        .iter()
+        .map(|person| {
+            json!({
+                "id": person.id, "name": person.nombre, "archetype": person.arquetipo,
+                "faction_id": person.faccion_id, "register": person.registro, "tic": person.tic,
+                "desire": person.deseo, "fear": person.temor, "secret": person.secreto,
+                "agenda": person.agenda, "pinned": draft.fijados.contains(&person.id)
+            })
+        })
+        .collect();
+    let factions: Vec<Value> = draft
+        .facciones
+        .iter()
+        .map(|faction| {
+            json!({
+                "id": faction.id, "name": faction.nombre, "type": faction.tipo,
+                "goal": faction.objetivo, "method": faction.metodo, "resource": faction.recurso,
+                "rift": faction.grieta, "pinned": draft.fijados.contains(&faction.id)
+            })
+        })
+        .collect();
+    let laws: Vec<Value> = draft
+        .leyes
+        .iter()
+        .map(|law| {
+            json!({
+                "id": law.id, "text": law.texto, "pinned": draft.fijados.contains(&law.id)
+            })
+        })
+        .collect();
+    let history: Vec<Value> = draft
+        .hitos
+        .iter()
+        .map(|event| {
+            json!({
+                "id": event.id, "year": event.anio, "text": event.texto,
+                "active_grudge": event.agravio_activo, "deadline_turns": event.plazo_turnos,
+                "pinned": draft.fijados.contains(&event.id)
+            })
+        })
+        .collect();
+    let rivers = worldgen::geography::rios(&draft.lugares);
+    let map = worldgen::geography::mapa_svg_con_rios(&draft.lugares, &rivers, &draft.titulo);
+    json!({
+        "draft_id": id, "title": draft.titulo, "premise": draft.premisa,
+        "genre": draft.genero, "epoch": draft.epoca, "domains": draft.dominios,
+        "places": places, "cast": cast, "factions": factions, "laws": laws,
+        "history": history, "map_svg": map
+    })
+}
+
+#[tauri::command]
+pub fn world_draft_create(
+    state: State<'_, AppState>,
+    topic: String,
+    title: Option<String>,
+    seed: String,
+) -> Value {
+    let draft = match worldgen::borrador_tema(&topic, title.as_deref(), &seed) {
+        Ok(draft) => draft,
+        Err(worldgen::Error::EntradaDemasiadoLarga) => {
+            return err(
+                "topico_largo",
+                "el tópico debe tener 240 caracteres o menos",
+                true,
+            )
+        }
+        Err(_) => return err("topico_vacio", "escribe un tópico antes de compilar", true),
+    };
+    let id = store::new_id("w");
+    let data = world_draft_value(&id, &draft);
+    match state.world_drafts.lock() {
+        Ok(mut drafts) => {
+            if drafts.len() >= 8 {
+                return err(
+                    "limite_borradores",
+                    "cierra o sella un borrador antes de crear otro",
+                    true,
+                );
+            }
+            drafts.insert(id, draft);
+            ok(data)
+        }
+        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    }
+}
+
+#[tauri::command]
+pub fn world_draft_close(state: State<'_, AppState>, draft_id: String) -> Value {
+    match state.world_drafts.lock() {
+        Ok(mut drafts) => {
+            if drafts.remove(&draft_id).is_some() {
+                ok(json!({}))
+            } else {
+                err("borrador_no_encontrado", "el borrador ya se cerró", true)
+            }
+        }
+        Err(_) => err("estado_bloqueado", "no se pudo cerrar el borrador", true),
+    }
+}
+
+#[tauri::command]
+pub fn world_draft_reroll(
+    state: State<'_, AppState>,
+    draft_id: String,
+    section: String,
+    item_id: String,
+) -> Value {
+    let section = match world_section(&section) {
+        Ok(section) => section,
+        Err(e) => return e,
+    };
+    match state.world_drafts.lock() {
+        Ok(mut drafts) => match drafts.get_mut(&draft_id) {
+            Some(draft) => match draft.reroldar(section, &item_id) {
+                Ok(()) => ok(world_draft_value(&draft_id, draft)),
+                Err(e) => err(
+                    "reroll_no_disponible",
+                    &format!("no se pudo regenerar: {e:?}"),
+                    true,
+                ),
+            },
+            None => err(
+                "borrador_no_encontrado",
+                "el borrador expiró o ya se selló",
+                true,
+            ),
+        },
+        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    }
+}
+
+#[tauri::command]
+pub fn world_draft_pin(
+    state: State<'_, AppState>,
+    draft_id: String,
+    section: String,
+    item_id: String,
+    pinned: bool,
+) -> Value {
+    let section = match world_section(&section) {
+        Ok(section) => section,
+        Err(e) => return e,
+    };
+    match state.world_drafts.lock() {
+        Ok(mut drafts) => match drafts.get_mut(&draft_id) {
+            Some(draft) => {
+                let result = if pinned {
+                    draft.fijar(section, &item_id)
+                } else {
+                    draft.desfijar(section, &item_id)
+                };
+                match result {
+                    Ok(()) => ok(world_draft_value(&draft_id, draft)),
+                    Err(e) => err(
+                        "pin_no_disponible",
+                        &format!("no se pudo fijar el elemento: {e:?}"),
+                        true,
+                    ),
+                }
+            }
+            None => err(
+                "borrador_no_encontrado",
+                "el borrador expiró o ya se selló",
+                true,
+            ),
+        },
+        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    }
+}
+
+#[tauri::command]
+pub fn world_draft_edit(
+    state: State<'_, AppState>,
+    draft_id: String,
+    section: String,
+    item_id: String,
+    value: String,
+) -> Value {
+    if value.trim().is_empty() || value.chars().count() > 240 {
+        return err(
+            "edicion_invalida",
+            "el texto debe tener entre 1 y 240 caracteres",
+            true,
+        );
+    }
+    let section = match world_section(&section) {
+        Ok(section) => section,
+        Err(e) => return e,
+    };
+    match state.world_drafts.lock() {
+        Ok(mut drafts) => match drafts.get_mut(&draft_id) {
+            Some(draft) => match draft.editar(section, &item_id, &value) {
+                Ok(()) => ok(world_draft_value(&draft_id, draft)),
+                Err(e) => err(
+                    "edicion_no_disponible",
+                    &format!("no se pudo editar el elemento: {e:?}"),
+                    true,
+                ),
+            },
+            None => err(
+                "borrador_no_encontrado",
+                "el borrador expiró o ya se selló",
+                true,
+            ),
+        },
+        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    }
+}
+
+#[tauri::command]
+pub fn world_draft_discard(
+    state: State<'_, AppState>,
+    draft_id: String,
+    section: String,
+    item_id: String,
+) -> Value {
+    let section = match world_section(&section) {
+        Ok(section) => section,
+        Err(e) => return e,
+    };
+    match state.world_drafts.lock() {
+        Ok(mut drafts) => match drafts.get_mut(&draft_id) {
+            Some(draft) => match draft.descartar(section, &item_id) {
+                Ok(()) => ok(world_draft_value(&draft_id, draft)),
+                Err(e) => err(
+                    "descarte_no_disponible",
+                    &format!("no se pudo descartar: {e:?}"),
+                    true,
+                ),
+            },
+            None => err(
+                "borrador_no_encontrado",
+                "el borrador expiró o ya se selló",
+                true,
+            ),
+        },
+        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    }
+}
+
+#[tauri::command]
+pub fn world_seal(
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+    draft_id: String,
+    player: Option<String>,
+) -> Value {
+    let draft = match state.world_drafts.lock() {
+        Ok(mut drafts) => match drafts.remove(&draft_id) {
+            Some(draft) => draft,
+            None => {
+                return err(
+                    "borrador_no_encontrado",
+                    "el borrador expiró o ya se selló",
+                    true,
+                )
+            }
+        },
+        Err(_) => return err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    };
+    let player = player
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or_else(|| "Tú".to_string());
+    let compiled = draft.sellar(&player);
+    let project =
+        match state
+            .store
+            .create_project(&compiled.run.title, "rol", &compiled.run.seed.to_string())
+        {
+            Ok(project) => project,
+            Err(e) => return err_from(&e),
+        };
+    let run = match serde_json::to_value(&compiled.run) {
+        Ok(run) => run,
+        Err(e) => {
+            let _ = state.store.delete_project(&project.id);
+            return err("serializacion", &e.to_string(), false);
+        }
+    };
+    if let Err(e) = state.store.save_document(&project.id, &run, "world_seal") {
+        let _ = state.store.delete_project(&project.id);
+        return err_from(&e);
+    }
+    if let Ok(mut open) = state.open_runs.lock() {
+        open.insert(project.id.clone(), run.clone());
+    }
+    set_window_title(&app, &format!("LoreVinci — {}", project.title));
+    ok(json!({ "project": project, "run": run, "seal_hash": format!("{:016x}", compiled.sellado) }))
 }
 
 #[tauri::command]

@@ -18,11 +18,11 @@ La entrada libre usa una plantilla local como fuente de repertorio semántico, p
 
 ## IPC
 
-`world.compile` acepta `{ topic, title?, player?, seed }`. Devuelve el contrato de error envolvente, crea y guarda un proyecto `rol` si la compilación tiene éxito, y responde con metadatos serializables para la forja. No se contacta ningún endpoint.
+`world.draft.create` prepara un borrador local sin sellarlo. `world.draft.reroll`, `world.draft.pin`, `world.draft.edit` y `world.draft.discard` operan por sección e ID estable; el descartado aplica mínimos estructurales y reasigna personajes si desaparece su facción. `world.seal` congela canon y guarda el proyecto. Se conserva `world.compile` como atajo de compilación directa. Ninguna de estas operaciones contacta un endpoint.
 
 ## Límites pendientes
 
 - Corpus externo atribuible y caché persistida en SQLite; el corpus léxico actual es authored in-repo y no sustituye investigación factual.
-- Interfaz por fases para editar/fijar/rerrollear individualmente antes de sellar; ahora la UI permite tópico, semilla y compilación de una vez.
+- La UI ya ofrece fijar, rerollear, editar y descartar antes de sellar, agrupado por tipo de pieza; falta presentar el pipeline como siete fases explícitas y persistir borradores abiertos entre reinicios (hoy residen en memoria hasta sellar).
 - Pruebas de coherencia geográfica/histórica más amplias, retratos SVG y seis composiciones de novela visual.
 - Compilación cruzada de Rust todavía debe validarse en CI para Linux, macOS y Windows.

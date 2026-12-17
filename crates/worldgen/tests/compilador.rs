@@ -6,49 +6,59 @@ use lv_engine::game::{canon, turn::EngineError};
 use worldgen::{compilar, topic};
 
 #[test]
-fn veinte_topicos_compilan_sin_red() {
+fn veinte_topicos_compilan_y_son_jugables_en_tres_semillas_offline() {
     assert_eq!(topic::TOPICOS.len(), 20);
     for t in topic::TOPICOS {
-        let c = compilar(t.id, None, "Probadora", "semilla-f4").unwrap_or_else(|e| {
-            panic!("tópico {} no compila: {:?}", t.id, e);
-        });
-        // Anexo K: siete facciones, seis conflictos y seis hitos causales.
-        assert!(
-            (5..=9).contains(&c.facciones.len()),
-            "facciones de {}",
-            t.id
-        );
-        assert_eq!(c.conflictos.len(), 6, "conflictos de {}", t.id);
-        assert_eq!(c.hitos.len(), 6, "hitos de {}", t.id);
-        assert_eq!(c.lugares.len(), 8, "lugares de {}", t.id);
-        assert_eq!(c.rios.len(), 2, "ríos de {}", t.id);
-        assert_eq!(c.elenco.len(), 8, "elenco de {}", t.id);
-        assert_eq!(c.relaciones.len(), 8, "relaciones de {}", t.id);
-        assert!(c.conflictos.iter().filter(|g| g.activo).count() >= 2);
-        assert!(c
-            .elenco
-            .iter()
-            .all(|p| !p.faccion_id.is_empty() && p.agenda.iter().all(|a| !a.is_empty())));
-        // Canon sellado y jugable.
-        assert!(!canon::law(&c.run).is_empty(), "canon de {}", t.id);
-        assert_eq!(c.run.world.cast.len(), 8, "elenco de {}", t.id);
-        assert_eq!(c.run.world.places.len(), 8, "lugares en mundo de {}", t.id);
-        assert!(c
-            .run
-            .world
-            .events
-            .iter()
-            .all(|e| (200..=800).contains(&e.at)));
-        assert!(c
-            .rios
-            .iter()
-            .all(|r| r.destino_mar && r.puntos.last().is_some_and(|p| p.1 == 100)));
-        assert!(!c.run.world.laws.is_empty(), "leyes de {}", t.id);
-        // Mapa SVG determinista y sin scripts.
-        assert!(c.mapa_svg.starts_with("<svg") && c.mapa_svg.ends_with("</svg>"));
-        assert!(!c.mapa_svg.contains("script"));
-        // Sin corpus ni caché: la wiki responde `sin_fuentes` (Anexo L).
-        assert_eq!(c.fuentes.estado, worldgen::research::Estado::SinFuentes);
+        for seed in ["f4-a", "f4-b", "f4-c"] {
+            let mut c = compilar(t.id, None, "Probadora", seed).unwrap_or_else(|e| {
+                panic!("tópico {} con {seed} no compila: {:?}", t.id, e);
+            });
+            assert!(
+                (5..=9).contains(&c.facciones.len()),
+                "facciones de {}",
+                t.id
+            );
+            assert_eq!(c.conflictos.len(), 6, "conflictos de {}", t.id);
+            assert_eq!(c.hitos.len(), 6, "hitos de {}", t.id);
+            assert_eq!(c.lugares.len(), 8, "lugares de {}", t.id);
+            assert_eq!(c.rios.len(), 2, "ríos de {}", t.id);
+            assert_eq!(c.elenco.len(), 8, "elenco de {}", t.id);
+            assert_eq!(c.relaciones.len(), 8, "relaciones de {}", t.id);
+            assert!(c.conflictos.iter().filter(|g| g.activo).count() >= 2);
+            assert!(c.elenco.iter().all(|p| {
+                c.facciones.iter().any(|f| f.id == p.faccion_id)
+                    && p.agenda.iter().all(|a| !a.is_empty())
+            }));
+            assert!(c.relaciones.iter().all(|r| {
+                c.elenco.iter().any(|p| p.id == r.a_id) && c.elenco.iter().any(|p| p.id == r.b_id)
+            }));
+            assert!(!canon::law(&c.run).is_empty(), "canon de {}", t.id);
+            assert_eq!(c.run.world.cast.len(), 8, "elenco de {}", t.id);
+            assert_eq!(c.run.world.places.len(), 8, "lugares en mundo de {}", t.id);
+            assert!(c
+                .run
+                .world
+                .events
+                .iter()
+                .all(|e| (200..=800).contains(&e.at)));
+            assert!(c
+                .rios
+                .iter()
+                .all(|r| { r.destino_mar && r.puntos.last().is_some_and(|p| p.1 == 100) }));
+            assert!(!c.run.world.laws.is_empty(), "leyes de {}", t.id);
+            assert!(c.mapa_svg.starts_with("<svg") && c.mapa_svg.ends_with("</svg>"));
+            assert!(!c.mapa_svg.contains("script"));
+            assert_eq!(c.fuentes.estado, worldgen::research::Estado::SinFuentes);
+            let input = TurnInput {
+                intent: Intent::Exploration,
+                raw: "seguir el cauce hasta el asentamiento".into(),
+                target: None,
+                declared_combo: None,
+            };
+            let result = resolve(&mut c.run, &input)
+                .unwrap_or_else(|e| panic!("tópico {} con {seed} no es jugable: {e:?}", t.id));
+            assert!(!result.beats.is_empty(), "{} debe producir escena", t.id);
+        }
     }
 }
 

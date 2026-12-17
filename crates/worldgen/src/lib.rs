@@ -54,13 +54,12 @@ pub fn compilar(
     Ok(borrador.sellar(jugador))
 }
 
-/// Compila un tópico libre usando clasificación y léxico locales, sin red.
-pub fn compilar_tema(
+/// Prepara un borrador editable a partir de un tópico libre, sin red.
+pub fn borrador_tema(
     entrada: &str,
     titulo: Option<&str>,
-    jugador: &str,
     semilla: &str,
-) -> Result<Compilado, Error> {
+) -> Result<Borrador, Error> {
     if topic::normalizar(entrada).is_empty() {
         return Err(Error::TopicoDesconocido);
     }
@@ -80,7 +79,17 @@ pub fn compilar_tema(
     borrador.genero = clasificacion.genero;
     borrador.epoca = clasificacion.epoca;
     borrador.dominios = clasificacion.dominios;
-    Ok(borrador.sellar(jugador))
+    Ok(borrador)
+}
+
+/// Compila y sella un tópico libre usando clasificación y léxico locales.
+pub fn compilar_tema(
+    entrada: &str,
+    titulo: Option<&str>,
+    jugador: &str,
+    semilla: &str,
+) -> Result<Compilado, Error> {
+    Ok(borrador_tema(entrada, titulo, semilla)?.sellar(jugador))
 }
 
 /// Escape XML mínimo para los textos del mapa SVG.

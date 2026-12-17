@@ -45,6 +45,13 @@ fn main() {
             commands::project_import,
             commands::preset_list,
             commands::world_compile,
+            commands::world_draft_create,
+            commands::world_draft_close,
+            commands::world_draft_reroll,
+            commands::world_draft_pin,
+            commands::world_draft_edit,
+            commands::world_draft_discard,
+            commands::world_seal,
             commands::setting_get,
             commands::setting_set
         ])

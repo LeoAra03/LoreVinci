@@ -335,6 +335,15 @@ impl Borrador {
         Ok(())
     }
 
+    /// Libera una pieza previamente fijada para volver a editarla o rerollearla.
+    pub fn desfijar(&mut self, seccion: Seccion, id: &str) -> Result<(), Error> {
+        if self.pos(seccion, id).is_none() {
+            return Err(Error::NoEncontrado);
+        }
+        self.fijados.remove(id);
+        Ok(())
+    }
+
     /// Reroldea una pieza con `rng.fork("reroll")`. Las fijadas no se tocan.
     pub fn reroldar(&mut self, seccion: Seccion, id: &str) -> Result<(), Error> {
         if self.fijados.contains(id) {

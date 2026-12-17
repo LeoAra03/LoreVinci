@@ -49,6 +49,13 @@ const COMMANDS: Record<string, string> = {
   "project.import": "project_import",
   "preset.list": "preset_list",
   "world.compile": "world_compile",
+  "world.draft.create": "world_draft_create",
+  "world.draft.close": "world_draft_close",
+  "world.draft.reroll": "world_draft_reroll",
+  "world.draft.pin": "world_draft_pin",
+  "world.draft.edit": "world_draft_edit",
+  "world.draft.discard": "world_draft_discard",
+  "world.seal": "world_seal",
   "setting.get": "setting_get",
   "setting.set": "setting_set",
 };
