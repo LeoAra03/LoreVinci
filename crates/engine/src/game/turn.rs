@@ -11,8 +11,12 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::game::dice::{self, Deltas, Roll, Ventaja};
+use crate::game::dice::{self, Deltas, Ventaja};
 use crate::game::model::Run;
+
+/// La tirada del Anexo D (definida en `dice`, re-exportada aquí por ser
+/// parte de la superficie del motor).
+pub use crate::game::dice::Roll;
 
 /// La clase de acción del Anexo D. Cada una arrastra su base de clase
 /// (decisión 10 del ARCHITECTURE: diálogo común, combate y gestión
