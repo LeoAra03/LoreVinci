@@ -54,9 +54,8 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          { echo "=== errores de cargo ==="; grep -B3 -A10 "^error" /tmp/cargo.log | head -120; \
-            echo "=== cola del log de cargo ==="; tail -30 /tmp/cargo.log; } \
-            | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' || true
+          { echo -n "ERRORES-CARGO "; sed 's/\x1b\[[0-9;]*m//g' /tmp/cargo.log | grep -B2 -A8 "error\[|^error\|expected" | head -c 4000 | tr '\n' '|'; } \
+            | sed 's/%/%25/g' | { read -r linea; echo "::error::$linea"; } || true
 
   test:
     runs-on: ubuntu-latest
@@ -160,10 +159,11 @@ jobs:
       - name: publicar log de errores (anotaciones)
         if: failure()
         run: |
-          { echo "=== errores de cargo ==="; grep -B3 -A10 "^error\|panicked\|assertion" /tmp/test.log /tmp/build.log /tmp/soak.log | head -120; \
-            echo "=== cola del humo ==="; tail -30 /tmp/build.log; echo "=== cola de tests ==="; tail -20 /tmp/test.log; \
-            echo "=== cola del soak ==="; tail -20 /tmp/soak.log; } 2>/dev/null \
-            | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' || true
+          for f in /tmp/test.log /tmp/soak.log /tmp/build.log; do
+            [ -f "$f" ] || continue
+            { echo -n "FALLO-$f "; sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -B2 -A8 "error\[|^error\|panicked\|assertion\|DORADAS-POR-CONGELAR" | head -c 4000 | tr '\n' '|'; } \
+              | sed 's/%/%25/g' | { read -r linea; [ -n "$linea" ] && echo "::error::$linea"; } || true
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: lv-linux-x64
