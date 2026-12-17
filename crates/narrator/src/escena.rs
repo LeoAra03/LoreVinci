@@ -131,14 +131,14 @@ fn escoger(
 }
 
 /// Moldes de la frase de acción (§5.8: la acción declarada, enmarcada en
-/// frases de 6 a 22 palabras). Se escoge el de menor reciclado de trigramas
-/// contra el buffer, para que el marco fijo no consuma el presupuesto del
-/// Anexo H escena tras escena.
+/// frases de 6 a 22 palabras con acciones de 1 a 9 palabras). Se escoge el
+/// de menor reciclado de trigramas contra el buffer, para que el marco fijo
+/// no consuma el presupuesto del Anexo H escena tras escena.
 const MOLDES_ACCION: [&str; 6] = [
     "Haces lo que has dicho — {} — y el mundo responde a su ritmo.",
-    "Lo has dicho y lo has hecho: {}. El mundo, a su ritmo, lo recoge.",
-    "Obras en consecuencia: {}. El ritmo del mundo te acompaña.",
-    "Te atienes a tus palabras: {}. Y el mundo sigue su pulso.",
+    "Lo has dicho y lo has hecho: {}. El mundo lo recoge a su ritmo.",
+    "Obras en consecuencia con tus palabras: {}. El ritmo del mundo te acompaña.",
+    "Te atienes a lo dicho: {}. Y el mundo sigue su pulso sereno.",
     "Ni más ni menos de lo dicho: {}. El mundo lo toma y responde.",
     "Cumples tu palabra — {} — y la escena gira a tu compás.",
 ];
@@ -153,6 +153,13 @@ fn frase_accion(raw: &str, rng: &mut Rng, buffer: &str) -> String {
     let mut mejor_puntaje = f64::MAX;
     for molde in MOLDES_ACCION {
         let cand = molde.replace("{}", &act);
+        // Cada frase del molde debe salir en el rango 6–22 (§5.8).
+        if !crate::medidor::frases(&cand)
+            .iter()
+            .all(|f| (6..=22).contains(&banks::palabras(f)))
+        {
+            continue;
+        }
         let puntaje = antirep::reciclado(&cand, buffer);
         if puntaje < mejor_puntaje - f64::EPSILON {
             mejor_puntaje = puntaje;
@@ -164,7 +171,11 @@ fn frase_accion(raw: &str, rng: &mut Rng, buffer: &str) -> String {
             }
         }
     }
-    mejor
+    if mejor.is_empty() {
+        MOLDES_ACCION[0].replace("{}", &act)
+    } else {
+        mejor
+    }
 }
 
 /// Capa 3: viste un diálogo con la voz del NPC que esté en escena. La
