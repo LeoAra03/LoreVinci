@@ -244,7 +244,9 @@ pub fn componer(run: &mut Run, accion: &str, banda: &str, rng: &mut Rng) -> Vec<
     // Esqueleto: apertura, entorno, acción, banda, reacción y gancho.
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Apertura, rng);
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Entorno, rng);
-    frases.push((Tipo::Accion, frase_accion(accion, rng, &buffer)));
+    let accion_txt = frase_accion(accion, rng, &buffer);
+    buffer = format!("{buffer} {accion_txt}");
+    frases.push((Tipo::Accion, accion_txt));
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Banda, rng);
     if banda == "crítico" {
         // Efecto + testigo + título: la gesta ya trae los tres, y el
@@ -306,6 +308,42 @@ pub fn componer(run: &mut Run, accion: &str, banda: &str, rng: &mut Rng) -> Vec<
 
     // Gancho final (cierre sin pregunta, Anexo C).
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Gancho, rng);
+
+    // Reparación anti-reciclado (Anexo H): la escena medida contra el
+    // buffer de las escenas previas debe bajar del 4 %. Si no, se
+    // sustituyen las frases con más trigramas repetidos por candidatas
+    // nuevas (la métrica decide), sin tocar acción, banda ni gancho.
+    for _ in 0..8 {
+        if antirep::reciclado(&texto(&frases), &buffer_base) <= antirep::TECHO_TRIGRAMAS {
+            break;
+        }
+        let mut peor: Option<usize> = None;
+        let mut peor_puntaje = 0.0f64;
+        for (i, (tipo, f)) in frases.iter().enumerate() {
+            if matches!(tipo, Tipo::Accion | Tipo::Banda | Tipo::Gancho) {
+                continue;
+            }
+            let p = antirep::reciclado(f, &buffer_base) * banks::palabras(f) as f64;
+            if p > peor_puntaje {
+                peor_puntaje = p;
+                peor = Some(i);
+            }
+        }
+        let Some(i) = peor else { break };
+        let tipo = frases[i].0;
+        let banco: &'static [String] = if tipo == Tipo::Dialogo && rng.range(2) == 1 {
+            &banks::VOCES[..]
+        } else {
+            banco_por_tipo(tipo, banda)
+        };
+        let nueva = escoger(banco, tipo, rng, &buffer_base, &aperturas_previas, &mut usadas);
+        let nueva = if tipo == Tipo::Dialogo {
+            vestir_voz(&nueva, run, rng)
+        } else {
+            nueva
+        };
+        frases[i].1 = nueva;
+    }
 
     // Agrupación en beats (capa 1): reparto equilibrado de frases.
     agrupar(frases, beats_objetivo)
