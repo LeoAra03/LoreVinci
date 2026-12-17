@@ -12,6 +12,10 @@ pub fn assert(run: &mut Run, text: &str, weight: u8, doubt: bool) -> Result<u64,
         doubt,
         at: crate::game::now(),
     });
+    // Cap del contrato: 300 hechos (como en `extract`).
+    if run.facts.len() >= 300 {
+        run.facts.remove(0);
+    }
     Ok(id)
 }
 

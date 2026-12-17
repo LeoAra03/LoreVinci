@@ -89,7 +89,7 @@ jobs:
       - name: 1. tests del workspace
         run: set -o pipefail && cargo test --workspace --all-targets 2>&1 | tee /tmp/test.log
       - name: 2. soak (ignorados)
-        run: cargo test --workspace -- --ignored soak
+        run: set -o pipefail && cargo test --workspace -- --ignored soak 2>&1 | tee /tmp/soak.log
       - name: 3. binario de release (musl estático)
         run: set -o pipefail && cargo build --release --target x86_64-unknown-linux-musl -p lv 2>&1 | tee /tmp/build.log
       - name: 4. servidor y API (humo)
@@ -160,8 +160,9 @@ jobs:
       - name: publicar log de errores (anotaciones)
         if: failure()
         run: |
-          { echo "=== errores de cargo ==="; grep -B3 -A10 "^error" /tmp/test.log /tmp/build.log | head -120; \
-            echo "=== cola del humo ==="; tail -30 /tmp/build.log; echo "=== cola de tests ==="; tail -20 /tmp/test.log; } 2>/dev/null \
+          { echo "=== errores de cargo ==="; grep -B3 -A10 "^error\|panicked\|assertion" /tmp/test.log /tmp/build.log /tmp/soak.log | head -120; \
+            echo "=== cola del humo ==="; tail -30 /tmp/build.log; echo "=== cola de tests ==="; tail -20 /tmp/test.log; \
+            echo "=== cola del soak ==="; tail -20 /tmp/soak.log; } 2>/dev/null \
             | sed 's/\x1b\[[0-9;]*m//g; s/%/%25/g; s/^/::error::/' || true
       - uses: actions/upload-artifact@v4
         with:
