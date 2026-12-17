@@ -1,0 +1,22 @@
+{
+  "id": "sal",
+  "name": "Sal",
+  "mode": "light",
+  "tokens": {
+    "bg": "#f6f9f9",
+    "bg-soft": "#e9f0f0",
+    "surface": "#ffffff",
+    "text": "#21302f",
+    "text-soft": "#566b69",
+    "accent": "#1f6f78",
+    "accent-ink": "#eefbfb",
+    "line": "#c8d9d8",
+    "focus": "#0f8b96",
+    "ok": "#2e7d32",
+    "warn": "#8a6100",
+    "bad": "#c62828",
+    "ok-ink": "#eef6ee",
+    "warn-ink": "#faf3e0",
+    "bad-ink": "#fbeeee"
+  }
+}

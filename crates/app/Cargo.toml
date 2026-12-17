@@ -1,14 +1,17 @@
 [package]
-name = "lv"
+name = "lorevinci"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
+description = "Shell de escritorio de LoreVinci (Tauri 2). Sin LLM: el motor vive en crates del workspace."
 
-[[bin]]
-name = "lv"
-path = "src/main.rs"
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
+tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
-lv-core = { path = "../core" }
+lv-engine = { path = "../engine" }
+worldgen = { path = "../worldgen" }
+store = { path = "../store" }

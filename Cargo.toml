@@ -1,10 +1,18 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/app"]
+members = [
+    "crates/engine",
+    "crates/worldgen",
+    "crates/narrator",
+    "crates/store",
+    "crates/export",
+    "crates/cli",
+    "crates/app",
+]
 
 [workspace.package]
 edition = "2021"
-version = "3.0.0"
+version = "4.0.0"
 license = "MIT"
 
 [workspace.dependencies]

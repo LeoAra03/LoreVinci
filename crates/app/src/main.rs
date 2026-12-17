@@ -1,113 +1,52 @@
-mod api;
-mod export;
-mod http;
-mod llm;
-mod prompts;
-mod store;
-mod web;
+//! LoreVinci — shell de escritorio (Tauri 2).
+//!
+//! Ventana, menú nativo y una ruta vacía. El estado, la narración y el azar
+//! viven en los crates del workspace (`engine`, `worldgen`, `narrator`);
+//! aquí solo se exponen comandos IPC y ciclo de ventana. Regla de frontera:
+//! el motor no conoce la UI, ni SQLite, ni la red.
 
-use std::process::Command;
-use std::sync::Arc;
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use store::App;
+mod commands;
+
+use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
+use tauri::Manager;
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let cmd = args.first().map(|s| s.as_str()).unwrap_or("gift");
+    tauri::Builder::default()
+        .setup(|app| {
+            // data/ se crea sola (mandato 3.0): la base vive en el directorio
+            // de datos de la aplicación; el CLI conserva su data/ local.
+            let dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::path::PathBuf::from("data"));
+            let state = commands::AppState::new(&dir)
+                .expect("no se pudo abrir la base de datos de LoreVinci");
+            app.manage(state);
 
-    let port = args
-        .iter()
-        .position(|a| a == "--port")
-        .and_then(|i| args.get(i + 1))
-        .and_then(|p| p.parse::<u16>().ok())
-        .unwrap_or(7777);
-
-    let app = Arc::new(App::boot());
-
-    match cmd {
-        "serve" | "gift" => {
-            let addr = format!("127.0.0.1:{port}");
-            println!("\n  LoreVinci 3.0 — El Circo Digital");
-            println!("  http://{addr}\n");
-            println!("  Estudio:  http://{addr}/studio");
-            println!("  Función:  http://{addr}/play");
-            println!("  Ctrl+C para bajar el telón.\n");
-            if cmd == "gift" {
-                open_browser(&format!("http://{addr}"));
-            }
-            if let Err(e) = http::serve(&addr, app) {
-                eprintln!("No se pudo abrir el puerto: {e}");
-            }
-        }
-        "doctor" => {
-            let cfg = app.cfg();
-            println!("datos:      {}", app.root.display());
-            println!("modelo:     {}", if cfg.model.is_empty() { "(plantilla)" } else { &cfg.model });
-            println!("base:       {}", cfg.base_url);
-            println!("clave:      {}", if cfg.key.is_empty() { "sin clave" } else { "configurada" });
-            println!("proyectos:  {}", app.list().len());
-            println!("curl:       {}", if has_curl() { "ok" } else { "ausente (modo plantilla)" });
-        }
-        "import" => {
-            let file = args.get(1).cloned().unwrap_or_default();
-            if file.is_empty() {
-                eprintln!("uso: lv import <archivo.md|txt> [título]");
-                std::process::exit(1);
-            }
-            let title = args.get(2).cloned().unwrap_or_else(|| {
-                std::path::Path::new(&file)
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-                    .unwrap_or_else(|| "Manuscrito".into())
-            });
-            let text = match std::fs::read_to_string(&file) {
-                Ok(t) => t,
-                Err(e) => {
-                    eprintln!("no se pudo leer {file}: {e}");
-                    std::process::exit(1);
-                }
-            };
-            let mut run = lv_core::presets::empty_world(&title, "manuscrito importado", "Tú", lv_core::model::Mode::Write);
-            let n = lv_core::book::import_manuscript(&mut run, &text);
-            let words = lv_core::book::word_count(&run);
-            if app.save(&run) {
-                println!("importado: {} — {n} capítulos, {words} palabras", run.id);
-                println!("ábrelo con: cargo run --release -p lv -- gift  →  Estudio");
-            } else {
-                eprintln!("no se pudo guardar el proyecto");
-                std::process::exit(1);
-            }
-        }
-        "export" => {
-            let id = args.get(1).cloned().unwrap_or_default();
-            let fmt = args.get(2).cloned().unwrap_or_else(|| "md".into());
-            match app.load(&id) {
-                Some(run) => match export::bytes(&run, &fmt) {
-                    Some((name, bytes)) => {
-                        let path = app.root.join(name);
-                        let _ = std::fs::write(&path, bytes);
-                        println!("escrito: {}", path.display());
-                    }
-                    None => eprintln!("formato desconocido"),
-                },
-                None => eprintln!("no existe la obra {id}"),
-            }
-        }
-        "version" => println!("lorevinci 3.0.0"),
-        other => println!("orden desconocida: {other} (serve|gift|doctor|import|export|version)"),
-    }
-}
-
-fn has_curl() -> bool {
-    Command::new("curl").arg("--version").output().is_ok()
-}
-
-fn open_browser(url: &str) {
-    let _ = if cfg!(target_os = "macos") {
-        Command::new("open").arg(url).spawn()
-    } else if cfg!(target_os = "windows") {
-        Command::new("cmd").args(["/C", "start", url]).spawn()
-    } else {
-        Command::new("xdg-open").arg(url).spawn()
-    };
+            let quit = PredefinedMenuItem::quit(app, Some("Salir"))?;
+            let sep = PredefinedMenuItem::separator(app)?;
+            let file = Submenu::with_items(app, "Archivo", true, &[&sep, &quit])?;
+            app.set_menu(Menu::with_items(app, &[&file])?)?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::project_create,
+            commands::project_list,
+            commands::project_open,
+            commands::project_save,
+            commands::project_close,
+            commands::project_rename,
+            commands::project_delete,
+            commands::project_snapshot,
+            commands::project_restore,
+            commands::project_export,
+            commands::project_import,
+            commands::preset_list,
+            commands::setting_get,
+            commands::setting_set
+        ])
+        .run(tauri::generate_context!())
+        .expect("no se pudo arrancar la aplicación");
 }

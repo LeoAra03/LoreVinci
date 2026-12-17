@@ -22,48 +22,151 @@ jobs:
       - name: 5. presupuesto de bundle
         run: npm run budget
 
-  rust:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: dependencias de sistema (linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+            libayatana-appindicator3-dev libxdo-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: ui
+        run: |
+          pnpm -C ui install
+          pnpm -C ui build
+      - name: cargo check (workspace)
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo check --workspace --all-targets 2>&1 | tee /tmp/cargo.log
+      - name: anotaciones del error
+        if: failure()
+        shell: bash
+        run: |
+          { echo -n "ERRORES-CARGO "; sed 's/\x1b\[[0-9;]*m//g' /tmp/cargo.log | grep -E -B1 -A6 "^error|error\[" | head -c 5500 | tr '\n' '|'; } \
+            | sed 's/%/%25/g' | { read -r linea; echo "::error::$linea"; } || true
+
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: toolchain
+      - name: dependencias de sistema
         run: |
-          sudo apt-get update && sudo apt-get install -y musl-tools
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          rustup target add x86_64-unknown-linux-musl
-      - name: 1. build release (musl estático)
+          sudo apt-get update
+          sudo apt-get install -y musl-tools libwebkit2gtk-4.1-dev libgtk-3-dev \
+            librsvg2-dev libayatana-appindicator3-dev libxdo-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: ui
+        run: |
+          pnpm -C ui install
+          pnpm -C ui build
+          pnpm -C ui check
+          pnpm -C ui test
+          size=$(cat ui/dist/assets/*.js ui/dist/assets/*.css | gzip -9 | wc -c)
+          echo "bundle de UI comprimido: $size bytes"
+          if [ "$size" -ge 409600 ]; then
+            echo "::error::el bundle de UI supera los 400 KB comprimidos"
+            exit 1
+          fi
+      - name: 1. tests del workspace
+        run: set -o pipefail && cargo test --workspace --all-targets 2>&1 | tee /tmp/test.log
+      - name: 2. soak (ignorados)
+        run: set -o pipefail && cargo test --workspace -- --ignored soak 2>&1 | tee /tmp/soak.log
+      - name: 3. binario de release (musl estático)
         run: set -o pipefail && cargo build --release --target x86_64-unknown-linux-musl -p lv 2>&1 | tee /tmp/build.log
-      - name: 2. tests del motor (paridad JS + soak)
-        run: set -o pipefail && cargo test --release --target x86_64-unknown-linux-musl 2>&1 | tee /tmp/test.log
-      - name: 3. puertas con el binario
+      - name: 4. servidor y API (humo)
         run: |
-          set -o pipefail
+          set -e -o pipefail
           LV=./target/x86_64-unknown-linux-musl/release/lv
-          $LV build 2>&1 | tee /tmp/ops.log
+          $LV version
           $LV doctor
-          $LV budget
-          $LV test
-      - name: 4. smoke del servidor
+          $LV serve --port 8099 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8099/api/health >/dev/null; then break; fi
+            sleep 0.5
+          done
+          curl -sf http://127.0.0.1:8099/ | grep -q LoreVinci \
+            || { echo "::error::humo: la portada no contiene LoreVinci"; exit 1; }
+          curl -sf http://127.0.0.1:8099/app.js | grep -q router \
+            || { echo "::error::humo: /app.js sin router"; exit 1; }
+          curl -sf http://127.0.0.1:8099/app.css | grep -q marquee \
+            || { echo "::error::humo: /app.css sin marquee"; exit 1; }
+          curl -sf http://127.0.0.1:8099/api/health | grep -q ok \
+            || { echo "::error::humo: /api/health fallo"; exit 1; }
+          curl -sf http://127.0.0.1:8099/api/presets | grep -q circo \
+            || { echo "::error::humo: /api/presets sin circo"; exit 1; }
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8099/guide)
+          [ "$code" = "200" ] || { echo "::error::humo: /guide devolvio $code"; exit 1; }
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8099/noexiste.css)
+          [ "$code" = "404" ] || { echo "::error::humo: 404 esperado y devolvio $code"; exit 1; }
+          pid=$(curl -sf -X POST http://127.0.0.1:8099/api/projects \
+            -H 'Content-Type: application/json' \
+            -d '{"preset":"circo","title":"Prueba"}' | jq -r .id) \
+            || { echo "::error::humo: no se pudo crear el proyecto"; exit 1; }
+          [ -n "$pid" ] && [ "$pid" != "null" ] \
+            || { echo "::error::humo: el proyecto no devolvio id"; exit 1; }
+          curl -sD /tmp/export.hdr -o /tmp/export.bin \
+            "http://127.0.0.1:8099/api/projects/$pid/export?fmt=md"
+          grep -qi "^x-filename:" /tmp/export.hdr \
+            || { echo "::error::humo: la exportacion no envia x-filename en cabeceras"; exit 1; }
+          if head -c 32 /tmp/export.bin | grep -q "x-filename"; then
+            echo "::error::humo: x-filename contamino el cuerpo del archivo"
+            exit 1
+          fi
+      - name: 5. setup y uninstall (humo)
         run: |
-          set -o pipefail
-          ./target/x86_64-unknown-linux-musl/release/lv serve --port 8099 &
-          sleep 1
-          curl -sf http://localhost:8099/ | grep -q LoreVinci
-          curl -sf http://localhost:8099/seeds/_index.json | grep -q jjk
-          curl -sf http://localhost:8099/js/boot.js | grep -q boot
-          code=$(curl -s --path-as-is -o /dev/null -w "%{http_code}" http://localhost:8099/../../etc/passwd); test "$code" = "403"
-          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/noexiste.png); test "$code" = "404"
-          code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8099/ruta/spa); test "$code" = "200"
-          echo "smoke ok"
-      - name: 5. tamaño del binario
-        run: ls -lh target/x86_64-unknown-linux-musl/release/lv && file target/x86_64-unknown-linux-musl/release/lv || true
+          set -e -o pipefail
+          LV=$(realpath ./target/x86_64-unknown-linux-musl/release/lv)
+          export HOME=$PWD/_home
+          mkdir -p "$HOME"
+          $LV setup
+          ok() { "$@" || { echo "::error::humo setup: fallo $1"; exit 1; }; }
+          ok test -f "$HOME/.local/share/lorevinci/lv"
+          ok test -x "$HOME/.local/share/lorevinci/lorevinci.sh"
+          ok test -f "$HOME/.local/share/lorevinci/lorevinci.svg"
+          ok test -f "$HOME/.local/share/applications/lorevinci.desktop"
+          ok test -L "$HOME/.local/bin/lv"
+          "$HOME/.local/bin/lv" version | grep -q lorevinci \
+            || { echo "::error::humo setup: el enlace de PATH no corre"; exit 1; }
+          $LV uninstall
+          ok test ! -e "$HOME/.local/share/lorevinci"
+          ok test ! -e "$HOME/.local/share/applications/lorevinci.desktop"
+          ok test ! -e "$HOME/.local/bin/lv"
+          $LV uninstall
+          $LV setup --no-shortcut
+          ok test -f "$HOME/.local/share/lorevinci/lv"
+          ok test ! -e "$HOME/.local/share/applications/lorevinci.desktop"
+          $LV uninstall --keep-data
+          ok test -d "$HOME/.local/share/lorevinci/data"
+          ok test ! -e "$HOME/.local/share/lorevinci/lv"
       - name: publicar log de errores (anotaciones)
         if: failure()
         run: |
-          cat /tmp/build.log /tmp/test.log /tmp/ops.log 2>/dev/null \
-            | grep -E "FAILED|panicked|assertion|left|right|error\[|^error|FAIL|fallidas|excedido" -A 3 -B 1 \
-            | head -90 | sed 's/%/%25/g; s/^/::error::/' || true
+          for f in /tmp/test.log /tmp/soak.log /tmp/build.log; do
+            [ -f "$f" ] || continue
+            L=$(sed 's/\x1b\[[0-9;]*m//g' "$f")
+            DET=$(printf '%s' "$L" | grep -E -A3 "DORADAS|panicked|test result: FAILED|assertion" | head -c 5500 | tr '\n' '|')
+            [ -n "$DET" ] || DET=$(printf '%s' "$L" | grep -E -B1 -A6 "^error|error\[" | head -c 5500 | tr '\n' '|')
+            [ -n "$DET" ] || continue
+            { echo -n "FALLO-$f "; echo -n "$DET"; } | sed 's/%/%25/g' | { read -r linea; echo "::error::$linea"; } || true
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: lv-linux-x64

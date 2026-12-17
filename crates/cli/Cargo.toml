@@ -1,0 +1,16 @@
+[package]
+name = "lv"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lv"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+lv-engine = { path = "../engine" }
+worldgen = { path = "../worldgen" }
+narrator = { path = "../narrator" }

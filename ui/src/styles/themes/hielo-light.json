@@ -1,0 +1,22 @@
+{
+  "id": "hielo",
+  "name": "Hielo",
+  "mode": "light",
+  "tokens": {
+    "bg": "#f4f8fb",
+    "bg-soft": "#e6eef6",
+    "surface": "#ffffff",
+    "text": "#16242f",
+    "text-soft": "#4e6272",
+    "accent": "#2c6e9e",
+    "accent-ink": "#eef7ff",
+    "line": "#c7d8e6",
+    "focus": "#1a7fc0",
+    "ok": "#2e7d32",
+    "warn": "#8a6100",
+    "bad": "#c62828",
+    "ok-ink": "#eef6ee",
+    "warn-ink": "#faf3e0",
+    "bad-ink": "#fbeeee"
+  }
+}

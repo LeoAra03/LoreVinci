@@ -1,0 +1,22 @@
+{
+  "id": "tinta",
+  "name": "Tinta",
+  "mode": "dark",
+  "tokens": {
+    "bg": "#12151f",
+    "bg-soft": "#1a1f2e",
+    "surface": "#232a3d",
+    "text": "#e8eaf2",
+    "text-soft": "#a6adc2",
+    "accent": "#7fa1e8",
+    "accent-ink": "#101a30",
+    "line": "#333c54",
+    "focus": "#96b4f4",
+    "ok": "#74c47c",
+    "warn": "#e8b84a",
+    "bad": "#e35d6a",
+    "ok-ink": "#0e2410",
+    "warn-ink": "#2e2205",
+    "bad-ink": "#2c0b10"
+  }
+}
