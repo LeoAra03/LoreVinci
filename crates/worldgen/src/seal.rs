@@ -14,7 +14,7 @@ use lv_engine::game::rng::Rng;
 use lv_engine::game::{canon, mind};
 
 use crate::factions::{self, Conflicto, Faccion};
-use crate::geography::{self, Lugar};
+use crate::geography::{self, Lugar, Rio};
 use crate::history::{self, Hito};
 use crate::ontology::{self, Ente};
 use crate::topic::{self, Topico};
@@ -36,8 +36,12 @@ pub enum Error {
     NoEncontrado,
     /// La pieza está fijada y no admite esa operación.
     Fijado,
-    /// Tópico desconocido.
+    /// Tópico desconocido o vacío.
     TopicoDesconocido,
+    /// La entrada excede el límite de tópico libre.
+    EntradaDemasiadoLarga,
+    /// La sección alcanzaría menos elementos que el mínimo del contrato.
+    MinimoRequerido,
 }
 
 /// Personaje del borrador, convertible al `Character` del motor.
@@ -46,6 +50,9 @@ pub struct Personaje {
     pub id: String,
     pub nombre: String,
     pub rol: String,
+    pub arquetipo: String,
+    pub faccion_id: String,
+    pub agenda: [String; 3],
     pub registro: String,
     pub tic: String,
     pub temor: String,
@@ -54,8 +61,87 @@ pub struct Personaje {
     pub impulso: f64,
 }
 
-const REGISTROS: [&str; 6] = ["solemne", "cortante", "nervioso", "meloso", "teatral", "absurdo"];
-const ROLES: [&str; 4] = ["anfitrión", "custodio", "intermediario", "testigo"];
+/// Vínculo previo entre dos personajes del elenco.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relacion {
+    pub a_id: String,
+    pub b_id: String,
+    pub tipo: String,
+    pub descripcion: String,
+    pub fuerza: i8,
+}
+
+const REGISTROS: [&str; 6] = [
+    "solemne", "cortante", "nervioso", "meloso", "teatral", "absurdo",
+];
+const ARQUETIPOS_ELENCO: [&str; 24] = [
+    "guardián",
+    "mercader",
+    "erudito",
+    "desertor",
+    "sanadora",
+    "cazador",
+    "noble caído",
+    "recaudador",
+    "contrabandista",
+    "escriba",
+    "herrero",
+    "huérfano",
+    "capitán",
+    "vidente",
+    "verdugo",
+    "juglar",
+    "alquimista",
+    "prestamista",
+    "vigía",
+    "sepulturero",
+    "proscrito",
+    "sacerdotisa",
+    "cartógrafo",
+    "archivero",
+];
+const AGENDAS: [[&str; 3]; 8] = [
+    [
+        "localizar la deuda original",
+        "convencer a un aliado de declarar",
+        "decidir qué prueba entregar",
+    ],
+    [
+        "asegurar el recurso escaso",
+        "negociar una ruta alternativa",
+        "cobrar una promesa pendiente",
+    ],
+    [
+        "descifrar el registro más antiguo",
+        "comparar dos versiones de la historia",
+        "publicar la prueba sin revelar su fuente",
+    ],
+    [
+        "ocultar su rastro",
+        "encontrar a quien lo denunció",
+        "elegir entre volver o desaparecer",
+    ],
+    [
+        "atender a quien quedó fuera del pacto",
+        "conseguir suministros",
+        "revelar el precio de su ayuda",
+    ],
+    [
+        "seguir las señales del terreno",
+        "averiguar quién alteró el mapa",
+        "guiar a un rival hasta la frontera",
+    ],
+    [
+        "trazar una ruta segura",
+        "probar que el río cambió de curso",
+        "entregar el mapa a una facción",
+    ],
+    [
+        "proteger el archivo",
+        "descubrir quién retiró una página",
+        "decidir qué secreto merece sobrevivir",
+    ],
+];
 const TICS: [&str; 8] = [
     "se toca la sien",
     "cuenta hasta tres antes de hablar",
@@ -106,10 +192,15 @@ pub fn personaje(topico: &Topico, rng: &mut Rng, i: usize) -> Personaje {
     let mut r = rng.fork(&format!("elenco:{i}"));
     let fam = crate::lexicon::familia(&mut r);
     let clave = topico.claves[i % topico.claves.len()];
+    let agenda_idx = i % AGENDAS.len();
+    let arquetipo = ARQUETIPOS_ELENCO[i % ARQUETIPOS_ELENCO.len()];
     Personaje {
         id: format!("p{i}"),
         nombre: crate::lexicon::nombre(&mut r, fam),
-        rol: ROLES[r.range(ROLES.len() as u32) as usize].to_string(),
+        rol: arquetipo.to_string(),
+        arquetipo: arquetipo.to_string(),
+        faccion_id: format!("f{}", i % 7),
+        agenda: AGENDAS[agenda_idx].map(|s| s.to_string()),
         registro: REGISTROS[r.range(REGISTROS.len() as u32) as usize].to_string(),
         tic: TICS[r.range(TICS.len() as u32) as usize].to_string(),
         temor: format!("que la {clave} se acabe"),
@@ -119,9 +210,38 @@ pub fn personaje(topico: &Topico, rng: &mut Rng, i: usize) -> Personaje {
     }
 }
 
-/// Genera los cuatro personajes del mundo.
+/// Genera ocho personajes, cada uno ligado a una facción y con agenda de tres pasos.
 pub fn elenco(topico: &Topico, rng: &mut Rng) -> Vec<Personaje> {
-    (0..4).map(|i| personaje(topico, rng, i)).collect()
+    (0..8).map(|i| personaje(topico, rng, i)).collect()
+}
+
+/// Relaciones iniciales en una red conectada, todas con una causa explícita.
+pub fn relaciones(elenco: &[Personaje], rng: &mut Rng) -> Vec<Relacion> {
+    const TIPOS: [&str; 5] = [
+        "deuda",
+        "parentesco",
+        "rivalidad",
+        "protección",
+        "secreto compartido",
+    ];
+    (0..elenco.len())
+        .map(|i| {
+            let mut r = rng.fork(&format!("relacion:{i}"));
+            let a = &elenco[i];
+            let b = &elenco[(i + 1) % elenco.len().max(1)];
+            let tipo = TIPOS[r.range(TIPOS.len() as u32) as usize];
+            Relacion {
+                a_id: a.id.clone(),
+                b_id: b.id.clone(),
+                tipo: tipo.to_string(),
+                descripcion: format!(
+                    "{} y {} comparten una relación de {} que ninguna facción conoce completa",
+                    a.nombre, b.nombre, tipo
+                ),
+                fuerza: (r.range(101) as i8) - 50,
+            }
+        })
+        .collect()
 }
 
 fn ley(rng: &mut Rng, topico: &Topico, i: usize) -> String {
@@ -146,6 +266,10 @@ pub struct Borrador {
     pub topico: &'static Topico,
     pub semilla: String,
     pub titulo: String,
+    pub premisa: String,
+    pub genero: String,
+    pub epoca: String,
+    pub dominios: Vec<String>,
     pub lugares: Vec<Lugar>,
     pub elenco: Vec<Personaje>,
     pub facciones: Vec<Faccion>,
@@ -168,10 +292,18 @@ impl Borrador {
                 texto: ley(&mut maestro, topico, i),
             });
         }
+        let clasificacion = topic::clasificar(&format!(
+            "{} {} {}",
+            topico.titulo, topico.premisa, topico.genero
+        ));
         Borrador {
             topico,
             semilla: semilla.to_string(),
             titulo: topico.titulo.to_string(),
+            premisa: topico.premisa.to_string(),
+            genero: clasificacion.genero,
+            epoca: clasificacion.epoca,
+            dominios: clasificacion.dominios,
             lugares: geography::lugares(topico, &mut maestro),
             elenco: elenco(topico, &mut maestro),
             facciones: factions::facciones(&mut maestro),
@@ -216,11 +348,21 @@ impl Borrador {
             .fork(&format!("reroll:{id}:{}", self.contador_rerolls));
         let topico = self.topico;
         match seccion {
-            Seccion::Lugares => self.lugares[i] = geography::lugar(topico, &mut r, i),
-            Seccion::Elenco => self.elenco[i] = personaje(topico, &mut r, i),
-            Seccion::Facciones => self.facciones[i] = factions::faccion(&mut r, i),
-            Seccion::Leyes => self.leyes[i].texto = ley(&mut r, topico, i),
-            Seccion::Hitos => self.hitos[i] = history::hito(topico, &mut r, i),
+            Seccion::Lugares => {
+                self.lugares[i] = geography::lugar(topico, &mut r, i);
+            }
+            Seccion::Elenco => {
+                self.elenco[i] = personaje(topico, &mut r, i);
+            }
+            Seccion::Facciones => {
+                self.facciones[i] = factions::faccion(&mut r, i);
+            }
+            Seccion::Leyes => {
+                self.leyes[i].texto = ley(&mut r, topico, i);
+            }
+            Seccion::Hitos => {
+                self.hitos[i] = history::hito(topico, &mut r, i);
+            }
         }
         Ok(())
     }
@@ -234,11 +376,21 @@ impl Borrador {
             return Err(Error::NoEncontrado);
         };
         match seccion {
-            Seccion::Lugares => self.lugares[i].nombre = valor.to_string(),
-            Seccion::Elenco => self.elenco[i].nombre = valor.to_string(),
-            Seccion::Facciones => self.facciones[i].nombre = valor.to_string(),
-            Seccion::Leyes => self.leyes[i].texto = valor.to_string(),
-            Seccion::Hitos => self.hitos[i].texto = valor.to_string(),
+            Seccion::Lugares => {
+                self.lugares[i].nombre = valor.to_string();
+            }
+            Seccion::Elenco => {
+                self.elenco[i].nombre = valor.to_string();
+            }
+            Seccion::Facciones => {
+                self.facciones[i].nombre = valor.to_string();
+            }
+            Seccion::Leyes => {
+                self.leyes[i].texto = valor.to_string();
+            }
+            Seccion::Hitos => {
+                self.hitos[i].texto = valor.to_string();
+            }
         }
         Ok(())
     }
@@ -251,6 +403,17 @@ impl Borrador {
         let Some(i) = self.pos(seccion, id) else {
             return Err(Error::NoEncontrado);
         };
+        let (len, minimum) = match seccion {
+            Seccion::Lugares => (self.lugares.len(), 5),
+            Seccion::Elenco => (self.elenco.len(), 8),
+            Seccion::Facciones => (self.facciones.len(), 5),
+            Seccion::Leyes => (self.leyes.len(), 1),
+            Seccion::Hitos => (self.hitos.len(), 5),
+        };
+        if len <= minimum {
+            return Err(Error::MinimoRequerido);
+        }
+        let faction_id = (seccion == Seccion::Facciones).then(|| self.facciones[i].id.clone());
         match seccion {
             Seccion::Lugares => {
                 self.lugares.remove(i);
@@ -268,6 +431,18 @@ impl Borrador {
                 self.hitos.remove(i);
             }
         }
+        if let Some(removed) = faction_id {
+            let replacement = self
+                .facciones
+                .first()
+                .map(|f| f.id.clone())
+                .unwrap_or_default();
+            for character in &mut self.elenco {
+                if character.faccion_id == removed {
+                    character.faccion_id = replacement.clone();
+                }
+            }
+        }
         Ok(())
     }
 
@@ -281,9 +456,11 @@ impl Borrador {
 
         // Conflicto derivado de las facciones presentes (Anexo K 6×6).
         let conflictos = factions::conflictos(&self.facciones, &mut maestro);
-        let mapa_svg = geography::mapa_svg(&self.lugares, &self.titulo);
+        let rios = geography::rios(&self.lugares);
+        let mapa_svg = geography::mapa_svg_con_rios(&self.lugares, &rios, &self.titulo);
+        let relaciones = relaciones(&self.elenco, &mut maestro);
         // Investigación local: sin corpus ni caché vigente, `sin_fuentes`.
-        let fuentes = crate::research::wiki(self.topico.titulo, &crate::research::Cache::nueva(), 0);
+        let fuentes = crate::research::wiki(&self.premisa, &crate::research::Cache::nueva(), 0);
 
         let mut cast = Vec::new();
         for (i, p) in self.elenco.iter().enumerate() {
@@ -295,7 +472,7 @@ impl Borrador {
             .iter()
             .enumerate()
             .map(|(i, h)| Event {
-                at: h.era as i64 + 1,
+                at: h.anio as i64,
                 place: self
                     .lugares
                     .get(i % self.lugares.len().max(1))
@@ -310,19 +487,43 @@ impl Borrador {
         let world = World {
             id: topic::normalizar(self.topico.id),
             title: self.titulo.clone(),
-            premise: self.topico.premisa.to_string(),
-            genre: self.topico.genero.to_string(),
+            premise: self.premisa.clone(),
+            genre: self.genero.clone(),
             palette: self.topico.paleta.iter().map(|s| s.to_string()).collect(),
             laws: self.leyes.iter().map(|l| l.texto.clone()).collect(),
             places: self.lugares.iter().map(|l| l.nombre.clone()).collect(),
-            clocks: vec![
-                Clock { key: "presion".into(), n: 0, max: 6 },
-                Clock { key: "deuda".into(), n: 0, max: 4 },
-            ],
+            clocks: {
+                let mut clocks = vec![
+                    Clock {
+                        key: "presion".into(),
+                        n: 0,
+                        max: 6,
+                    },
+                    Clock {
+                        key: "deuda".into(),
+                        n: 0,
+                        max: 4,
+                    },
+                ];
+                for (i, conflicto) in conflictos.iter().filter(|c| c.activo).take(2).enumerate() {
+                    clocks.push(Clock {
+                        key: format!("agravio:{}:{}", conflicto.a, i),
+                        n: 0,
+                        max: 6,
+                    });
+                }
+                clocks
+            },
             cast,
             events,
         };
         let mut run = Run::new(&self.titulo, world, jugador, Mode::Play);
+        let semilla_run = lv_engine::game::rng::hash(&format!(
+            "worldgen:{}:{}:{}:{}",
+            self.semilla, self.topico.id, self.titulo, self.premisa
+        ));
+        run.seed = semilla_run;
+        run.id = lv_engine::game::rng::token(semilla_run);
 
         // Sellado de canon con verificación de coherencia (fork "repair").
         let mut piezas: Vec<(String, u8)> = Vec::new();
@@ -333,10 +534,19 @@ impl Borrador {
             piezas.push((h.texto.clone(), 2));
         }
         for f in &self.facciones {
-            piezas.push((format!("{} sostiene que {}.", f.nombre, f.lema), 2));
+            piezas.push((
+                format!(
+                    "{} busca {} mediante {}; controla {} y su grieta interna es {}.",
+                    f.nombre, f.objetivo, f.metodo, f.recurso, f.grieta
+                ),
+                2,
+            ));
         }
         for e in &self.ontologia {
-            piezas.push((format!("En este mundo hay {} que {}.", e.nombre, e.rasgo), 2));
+            piezas.push((
+                format!("En este mundo hay {} que {}.", e.nombre, e.rasgo),
+                2,
+            ));
         }
         for (texto, peso) in piezas {
             let mut intento = texto.clone();
@@ -352,7 +562,7 @@ impl Borrador {
                         reparaciones += 1;
                         let mut rep = maestro.fork(&format!("repair:{turno}:{intento}"));
                         let topico = self.topico;
-                        let idx = (rep.range(3)) as usize;
+                        let idx = rep.range(3) as usize;
                         intento = ley(&mut rep, topico, idx);
                     }
                 }
@@ -362,12 +572,66 @@ impl Borrador {
             }
         }
 
+        let lugar_inicio = self
+            .lugares
+            .first()
+            .map(|l| l.nombre.as_str())
+            .unwrap_or("el primer asentamiento");
+        let apertura = format!(
+            "{} despierta en {}. El agua desciende desde las tierras altas y la primera deuda del mundo sigue sin saldarse.",
+            run.player,
+            lugar_inicio
+        );
+        run.log_entry("narrador", "Narrador", &apertura, "narracion");
+        for faccion in &self.facciones {
+            let registro = format!(
+                "{} [{}]: objetivo {}; método {}; recurso {}; grieta {}.",
+                faccion.nombre,
+                faccion.id,
+                faccion.objetivo,
+                faccion.metodo,
+                faccion.recurso,
+                faccion.grieta
+            );
+            run.log_entry("codex", "Facción", &registro, "faccion");
+        }
+        for personaje in &self.elenco {
+            let registro = format!(
+                "{} [{}] pertenece a {}. Agenda: {} → {} → {}.",
+                personaje.nombre,
+                personaje.id,
+                personaje.faccion_id,
+                personaje.agenda[0],
+                personaje.agenda[1],
+                personaje.agenda[2]
+            );
+            run.log_entry("codex", "Elenco", &registro, "personaje");
+        }
+        for vinculo in &relaciones {
+            run.log_entry("codex", &vinculo.tipo, &vinculo.descripcion, "relacion");
+        }
+        // La obra recién compilada tiene una huella reproducible. El reloj de
+        // pared pertenece a la capa de persistencia, nunca al pipeline puro.
+        run.created = 0;
+        run.updated = 0;
+        for fact in &mut run.facts {
+            fact.at = 0;
+        }
+        for entry in &mut run.log {
+            entry.at = 0;
+        }
         let sellado = sellado_hash(&run);
         Compilado {
             run,
+            genero: self.genero,
+            epoca: self.epoca,
+            dominios: self.dominios,
             lugares: self.lugares,
+            rios,
             facciones: self.facciones,
             conflictos,
+            elenco: self.elenco,
+            relaciones,
             ontologia: self.ontologia,
             hitos: self.hitos,
             mapa_svg,
@@ -382,9 +646,15 @@ impl Borrador {
 /// Mundo sellado y jugable: el `Run` más las piezas del Anexo K.
 pub struct Compilado {
     pub run: Run,
+    pub genero: String,
+    pub epoca: String,
+    pub dominios: Vec<String>,
     pub lugares: Vec<Lugar>,
+    pub rios: Vec<Rio>,
     pub facciones: Vec<Faccion>,
     pub conflictos: Vec<Conflicto>,
+    pub elenco: Vec<Personaje>,
+    pub relaciones: Vec<Relacion>,
     pub ontologia: Vec<Ente>,
     pub hitos: Vec<Hito>,
     pub mapa_svg: String,
@@ -411,12 +681,20 @@ fn a_character(p: &Personaje, rng: &mut Rng) -> lv_engine::game::model::Characte
         alive: true,
         trust: 45,
         tension: 15,
-        pitch: 0.3 + rng.f64() as f32 * 0.6,
-        rate: 0.85 + rng.f64() as f32 * 0.4,
+        pitch: 0.3 + (rng.f64() as f32) * 0.6,
+        rate: 0.85 + (rng.f64() as f32) * 0.4,
         portrait: rng.next_u32() as u64,
         ..Default::default()
     };
     mind::ensure_agenda(&mut c);
+    c.agenda = p
+        .agenda
+        .iter()
+        .map(|texto| lv_engine::game::model::Step {
+            text: texto.clone(),
+            done: false,
+        })
+        .collect();
     c
 }
 

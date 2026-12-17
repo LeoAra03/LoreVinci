@@ -54,6 +54,35 @@ pub fn compilar(
     Ok(borrador.sellar(jugador))
 }
 
+/// Compila un tópico libre usando clasificación y léxico locales, sin red.
+pub fn compilar_tema(
+    entrada: &str,
+    titulo: Option<&str>,
+    jugador: &str,
+    semilla: &str,
+) -> Result<Compilado, Error> {
+    if topic::normalizar(entrada).is_empty() {
+        return Err(Error::TopicoDesconocido);
+    }
+    if entrada.chars().count() > 240 {
+        return Err(Error::EntradaDemasiadoLarga);
+    }
+    let clasificacion = topic::clasificar(entrada);
+    let mut borrador = Borrador::nuevo(clasificacion.plantilla, semilla);
+    borrador.titulo = titulo
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or(entrada.trim())
+        .to_string();
+    borrador.premisa = format!(
+        "Un mundo construido a partir del tópico: {}",
+        entrada.trim()
+    );
+    borrador.genero = clasificacion.genero;
+    borrador.epoca = clasificacion.epoca;
+    borrador.dominios = clasificacion.dominios;
+    Ok(borrador.sellar(jugador))
+}
+
 /// Escape XML mínimo para los textos del mapa SVG.
 pub(crate) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")

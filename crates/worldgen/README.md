@@ -1,28 +1,32 @@
-# crates/worldgen — compilador de mundos
+# `worldgen` — compilador determinista de mundos
 
-Pipeline determinista (Anexo K): `tópico → borrador → sellado`. Sin red:
-la investigación es local (`research`) y su ausencia marca el resultado
-como `sin_fuentes`; la caché de la wiki vive 30 días (`TTL_30_DIAS`).
+Compila un tópico predefinido o texto libre en un mundo jugable sin red. El pipeline genera ontología local, geografía SVG, ríos con nacimiento en altura y desembocadura en el mar, historia fechada, facciones con objetivos/recursos/grietas y un elenco con agendas y relaciones previas.
 
-Módulos: `topic` (20 tópicos jugables + normalización), `lexicon`
-(12 familias fonológicas; topónimos `-holm/-darwin/-kesh/-vora/-lin`),
-`research` (wiki local con caché), `ontology` (entes del mundo),
-`geography` (lugares + mapa SVG determinista sin scripts), `history`
-(hitos), `factions` (24 arquetipos, 10 facciones, conflictos 6×6) y
-`seal` (borrador con fijar/reroldar/editar/descartar y sellado de canon
-con `fork("repair")` ante incoherencias).
-
-Ejemplo ejecutable (también es doctest de `lib.rs`):
+## Uso
 
 ```rust
-use worldgen::{compilar, topic};
-let uno = compilar("mercado-recuerdos", None, "Probadora", "semilla-a").unwrap();
-let otro = compilar("mercado-recuerdos", None, "Probadora", "semilla-a").unwrap();
-assert_eq!(uno.sellado, otro.sellado);
-assert_eq!(topic::TOPICOS.len(), 20);
+let world = worldgen::compilar_tema(
+    "Una ciudad medieval de fuego y agua",
+    None,
+    "Probadora",
+    "semilla fija",
+)?;
+assert_eq!(world.epoca, "medieval");
+assert_eq!(world.elenco.len(), 8);
 ```
 
-Reglas: el motor no conoce la UI ni la red; toda aleatoría entra por `Rng`
-inyectado (mismo tópico y semilla, mismo mundo byte a byte); un mundo
-incoherente se repara con `fork("repair")` y, si persiste, la pieza se
-omite con aviso.
+La misma entrada y semilla produce el mismo sellado, mapa y estado jugable. La compilación no inicia peticiones de red; cuando no existe caché de investigación devuelve `sin_fuentes`. El enriquecimiento externo opcional queda en la capa de aplicación.
+
+## Contrato implementado en F4
+
+- 20 tópicos semilla y tópico libre con clasificación léxica local.
+- 8 asentamientos sin colisiones de nombres, 2 ríos y mapa SVG estático determinista.
+- 6 hitos en el intervalo de años 200–800; dos agravios activos con plazo.
+- 7 facciones (dentro del intervalo 5–9), cada una con objetivo, método, recurso y grieta.
+- 8 personajes, cada uno asociado a una facción, con agenda de tres pasos y voz.
+- Red inicial de relaciones y borrador con fijar, rerollear, editar y descartar.
+- Canon sellado y archivo de partida serializable desde IPC.
+
+## Pruebas
+
+`cargo test -p worldgen` cubre compilación offline de los 20 tópicos, repetibilidad con semillas, mapa y cauces, coherencia estructural, tópico libre y operaciones del borrador.

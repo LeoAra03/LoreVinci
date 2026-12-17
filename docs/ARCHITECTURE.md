@@ -70,7 +70,9 @@ Estado actual tras la primera sesión (§19 del encargo):
 | `crates/cli` | Migra del binario `lv` 3.0 (serve, gift, doctor, setup, uninstall, import, export, version) |
 | `crates/app` | Shell Tauri 2: ventana, menú nativo y comandos IPC del Anexo E sobre `store` (F1c) |
 | `crates/store` | F1c: SQLite (`rusqlite` bundled, FTS5), migraciones del Anexo A, documento atómico, copias con rotación de cinco, export/import con verificación SHA-256 |
-| `crates/{worldgen,narrator,export}` | `worldgen` con `presets` (migrado de core); `narrator` con `prose` (re-exportado); `export` esqueleto |
+| `crates/worldgen` | F4 en curso: tópicos libres y 20 semillas, generación offline determinista de geografía SVG/hidrografía, historia, agravios, facciones y elenco; IPC `world.compile` conectado a la Forja de mundos |
+| `crates/narrator` | F3: gramática, bancos, voces, medidor, anti-repetición y 60 hashes de escenas doradas; sus puertas Rust deben validarse en CI antes de considerar F3 cerrado |
+| `crates/export` | esqueleto; port de EPUB y formatos editoriales sigue pendiente |
 | `ui/` | Sistema de diseño F1b: tokens, seis temas (claro y oscuro), editor de temas con validación AA, escala de texto y shell con navegación |
 | `crates/core` | Eliminado en F2: su capa de juego vive en `lv-engine::game` y `presets`/`prose` en `worldgen`/`narrator` |
 

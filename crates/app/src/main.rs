@@ -44,6 +44,7 @@ fn main() {
             commands::project_export,
             commands::project_import,
             commands::preset_list,
+            commands::world_compile,
             commands::setting_get,
             commands::setting_set
         ])

@@ -48,6 +48,7 @@ const COMMANDS: Record<string, string> = {
   "project.export": "project_export",
   "project.import": "project_import",
   "preset.list": "preset_list",
+  "world.compile": "world_compile",
   "setting.get": "setting_get",
   "setting.set": "setting_set",
 };
