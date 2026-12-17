@@ -54,7 +54,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          { echo -n "ERRORES-CARGO "; sed 's/\x1b\[[0-9;]*m//g' /tmp/cargo.log | grep -E -B2 -A8 "error|expected" | head -c 4000 | tr '\n' '|'; } \
+          { echo -n "ERRORES-CARGO "; sed 's/\x1b\[[0-9;]*m//g' /tmp/cargo.log | grep -E -B1 -A6 "^error|error\[" | head -c 5500 | tr '\n' '|'; } \
             | sed 's/%/%25/g' | { read -r linea; echo "::error::$linea"; } || true
 
   test:
@@ -161,8 +161,11 @@ jobs:
         run: |
           for f in /tmp/test.log /tmp/soak.log /tmp/build.log; do
             [ -f "$f" ] || continue
-            { echo -n "FALLO-$f "; sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E -B2 -A8 "error|panicked|assertion|DORADAS-POR-CONGELAR" | head -c 4000 | tr '\n' '|'; } \
-              | sed 's/%/%25/g' | { read -r linea; [ -n "$linea" ] && echo "::error::$linea"; } || true
+            L=$(sed 's/\x1b\[[0-9;]*m//g' "$f")
+            DET=$(printf '%s' "$L" | grep -E "DORADAS|panicked|test result: FAILED|assertion" | head -c 5500 | tr '\n' '|')
+            [ -n "$DET" ] || DET=$(printf '%s' "$L" | grep -E -B1 -A6 "^error|error\[" | head -c 5500 | tr '\n' '|')
+            [ -n "$DET" ] || continue
+            { echo -n "FALLO-$f "; echo -n "$DET"; } | sed 's/%/%25/g' | { read -r linea; echo "::error::$linea"; } || true
           done
       - uses: actions/upload-artifact@v4
         with:
