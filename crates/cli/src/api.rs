@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use lv_core::model::{Mode, Run};
+use lv_engine::game::model::{Mode, Run};
 
 use crate::store::{App, Config};
 
@@ -25,7 +25,7 @@ pub fn post_config(a: &App, _: &str, body: &Value) -> Result<Value, (u16, String
 }
 
 pub fn presets(_: &App, _: &str, _: &Value) -> Result<Value, (u16, String)> {
-    Ok(json!(lv_core::presets::list()))
+    Ok(json!(worldgen::presets::list()))
 }
 
 pub fn list(a: &App, _: &str, _: &Value) -> Result<Value, (u16, String)> {
@@ -36,7 +36,7 @@ pub fn list(a: &App, _: &str, _: &Value) -> Result<Value, (u16, String)> {
             json!({
                 "id": r.id, "title": r.title, "mode": r.mode, "world": r.world.title,
                 "turn": r.turn, "updated": r.updated, "chapters": r.chapters.len(),
-                "words": lv_core::book::word_count(r), "living": r.living(),
+                "words": lv_engine::game::book::word_count(r), "living": r.living(),
             })
         })
         .collect();
@@ -53,9 +53,9 @@ pub fn create(a: &App, _: &str, body: &Value) -> Result<Value, (u16, String)> {
 
     let run = if body["preset"].as_str().map(|p| !p.is_empty()).unwrap_or(false) {
         let id = body["preset"].as_str().unwrap_or("circo");
-        lv_core::presets::build(id, Some(title).filter(|t| !t.is_empty()), player, mode)
+        worldgen::presets::build(id, Some(title).filter(|t| !t.is_empty()), player, mode)
     } else {
-        Some(lv_core::presets::empty_world(
+        Some(worldgen::presets::empty_world(
             title,
             body["premise"].as_str().unwrap_or("un lugar que no debería existir"),
             player,
@@ -65,8 +65,8 @@ pub fn create(a: &App, _: &str, body: &Value) -> Result<Value, (u16, String)> {
 
     let mut run = run.ok_or((400, "preset desconocido".to_string()))?;
     if mode == Mode::Write {
-        lv_core::book::outline(&mut run, 8);
-        lv_core::book::make_chapters(&mut run);
+        lv_engine::game::book::outline(&mut run, 8);
+        lv_engine::game::book::make_chapters(&mut run);
     } else {
         run.log_entry("host", "El Presentador", &run.host_line.clone(), "host");
     }
@@ -87,13 +87,13 @@ pub fn import(a: &App, _: &str, body: &Value) -> Result<Value, (u16, String)> {
         title
     };
     let player = body["player"].as_str().unwrap_or("Tú");
-    let mut run = lv_core::presets::empty_world(&title, "manuscrito importado", player, Mode::Write);
-    let chapters = lv_core::book::import_manuscript(&mut run, &text);
+    let mut run = worldgen::presets::empty_world(&title, "manuscrito importado", player, Mode::Write);
+    let chapters = lv_engine::game::book::import_manuscript(&mut run, &text);
     a.save(&run);
     Ok(json!({
         "id": run.id,
         "chapters": chapters,
-        "words": lv_core::book::word_count(&run),
+        "words": lv_engine::game::book::word_count(&run),
     }))
 }
 
@@ -137,10 +137,10 @@ fn full(run: &Run) -> Value {
             "id": c.id, "title": c.title, "goal": c.goal, "status": c.status,
             "words": c.words(), "target": c.target, "paragraphs": c.paragraphs
         })).collect::<Vec<_>>(),
-        "suggestions": lv_core::scene::suggestions(run).into_iter()
+        "suggestions": lv_engine::game::scene::suggestions(run).into_iter()
             .map(|(t, r)| json!({ "text": t, "risk": r })).collect::<Vec<_>>(),
         "warnings": run.warnings,
-        "words": lv_core::book::word_count(run),
+        "words": lv_engine::game::book::word_count(run),
     })
 }
 
@@ -155,11 +155,11 @@ pub fn delete(a: &App, id: &str) -> Result<Value, (u16, String)> {
 pub fn dice(a: &App, id: &str, body: &Value) -> Result<Value, (u16, String)> {
     let mut run = a.load(id).ok_or((404, "no existe".to_string()))?;
     let risk = body["risk"].as_str().unwrap_or("bold");
-    let target = lv_core::dice::target_for(&run, risk);
+    let target = lv_engine::game::dice::target_for(&run, risk);
     let mut rng = run.rng("dice");
-    let roll = lv_core::dice::check(&mut rng, target);
+    let roll = lv_engine::game::dice::check(&mut rng, target);
     a.save(&run);
-    Ok(json!({ "die": roll.die, "target": roll.target, "band": roll.band, "line": roll.line() }))
+    Ok(json!({ "die": roll.die, "target": roll.dc, "band": roll.band, "line": roll.line() }))
 }
 
 pub fn npc(a: &App, id: &str, body: &Value) -> Result<Value, (u16, String)> {
@@ -174,7 +174,7 @@ pub fn npc(a: &App, id: &str, body: &Value) -> Result<Value, (u16, String)> {
 
 pub fn advance(a: &App, id: &str) -> Result<Value, (u16, String)> {
     let mut run = a.load(id).ok_or((404, "no existe".to_string()))?;
-    lv_core::world::advance(&mut run);
+    lv_engine::game::world::advance(&mut run);
     let ecos: Vec<String> = run
         .world
         .events
@@ -190,9 +190,9 @@ pub fn advance(a: &App, id: &str) -> Result<Value, (u16, String)> {
 pub fn outline(a: &App, id: &str, body: &Value) -> Result<Value, (u16, String)> {
     let mut run = a.load(id).ok_or((404, "no existe".to_string()))?;
     let n = body["n"].as_u64().unwrap_or(8) as usize;
-    lv_core::book::outline(&mut run, n);
+    lv_engine::game::book::outline(&mut run, n);
     run.chapters.clear();
-    lv_core::book::make_chapters(&mut run);
+    lv_engine::game::book::make_chapters(&mut run);
     a.save(&run);
     get(a, id)
 }
@@ -200,7 +200,7 @@ pub fn outline(a: &App, id: &str, body: &Value) -> Result<Value, (u16, String)> 
 pub fn chapters(a: &App, id: &str) -> Result<Value, (u16, String)> {
     let mut run = a.load(id).ok_or((404, "no existe".to_string()))?;
     if run.chapters.is_empty() {
-        lv_core::book::make_chapters(&mut run);
+        lv_engine::game::book::make_chapters(&mut run);
     }
     a.save(&run);
     get(a, id)
@@ -220,10 +220,10 @@ pub fn chapter(a: &App, id: &str, body: &Value) -> Result<Value, (u16, String)> 
             }
         }
         "revise" => {
-            lv_core::book::revise(&mut run, &cid, body["op2"].as_str().unwrap_or("polish"));
+            lv_engine::game::book::revise(&mut run, &cid, body["op2"].as_str().unwrap_or("polish"));
         }
         _ => {
-            lv_core::book::draft(&mut run, &cid);
+            lv_engine::game::book::draft(&mut run, &cid);
         }
     }
     a.save(&run);
@@ -254,17 +254,17 @@ pub fn turn_with(a: &App, id: &str, body: &Value, emit: &mut dyn FnMut(&str, &Va
     run.log_entry("player", &run.player.clone(), &action, "act");
 
     let roll = if body["roll"].as_bool().unwrap_or(false) {
-        let target = lv_core::dice::target_for(&run, risk);
+        let target = lv_engine::game::dice::target_for(&run, risk);
         let mut rng = run.rng("dice");
-        Some(lv_core::dice::check(&mut rng, target))
+        Some(lv_engine::game::dice::check(&mut rng, target))
     } else {
         None
     };
 
-    let turn = lv_core::scene::compose(&mut run, &action, roll);
+    let turn = lv_engine::game::scene::compose(&mut run, &action, roll);
 
     // ecos del mundo antes de narrar (offscreen)
-    lv_core::world::advance(&mut run);
+    lv_engine::game::world::advance(&mut run);
 
     let mut prose = turn.prose.clone();
     emit("draft", &json!({ "prose": turn.prose.clone() }));
@@ -282,13 +282,13 @@ pub fn turn_with(a: &App, id: &str, body: &Value, emit: &mut dyn FnMut(&str, &Va
     }
 
     run.log_entry("narrator", "", &prose, "prose");
-    lv_core::canon::extract(&mut run, &prose);
+    lv_engine::game::canon::extract(&mut run, &prose);
 
     for m in &turn.moves {
         run.log_entry("npc", &run.world.mind(&m.npc).map(|c| c.name.clone()).unwrap_or_default(), &m.line, "line");
     }
 
-    let death = lv_core::death::check(&mut run);
+    let death = lv_engine::game::death::check(&mut run);
     if let Some(e) = &death {
         emit("death", &json!({ "epitaph": e }));
     }
@@ -306,7 +306,7 @@ pub fn turn_with(a: &App, id: &str, body: &Value, emit: &mut dyn FnMut(&str, &Va
             "warnings": run.warnings,
             "death": death,
             "turn": run.turn,
-            "suggestions": lv_core::scene::suggestions(&run).into_iter()
+            "suggestions": lv_engine::game::scene::suggestions(&run).into_iter()
                 .map(|(t, r)| json!({ "text": t, "risk": r })).collect::<Vec<_>>(),
             "clocks": run.world.clocks.iter().map(|c| json!({
                 "key": c.key, "n": c.n, "max": c.max, "ratio": c.ratio()

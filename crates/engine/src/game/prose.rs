@@ -1,5 +1,5 @@
-use crate::rng::Rng;
-use crate::text;
+use crate::game::rng::Rng;
+use crate::game::text;
 
 const OPENERS: [&str; 6] = [
     "La carpa",
@@ -80,7 +80,7 @@ pub fn reframe(s: &str, rng: &mut Rng) -> String {
 }
 
 pub fn meter_note(s: &str) -> String {
-    let m = crate::anti_repeat::measure(s);
+    let m = crate::game::anti_repeat::measure(s);
     let mut notes = vec![m.report()];
     if m.words < 60 {
         notes.push("corto: pide expansión".into());

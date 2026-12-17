@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 use tauri::{Manager, State};
 
-use lv_core::model::{Mode, Run};
+use lv_engine::game::model::{Mode, Run};
 use store::{Store, StoreError};
 
 pub struct AppState {
@@ -59,7 +59,7 @@ fn build_run(
     let player = if player.trim().is_empty() { "Tú" } else { player };
     let mut run = match preset {
         Some(p) if !p.is_empty() => store_preset(p, title, player, mode)?,
-        _ => lv_core::presets::empty_world(
+        _ => worldgen::presets::empty_world(
             title,
             premise.unwrap_or("un lugar que no debería existir"),
             player,
@@ -67,8 +67,8 @@ fn build_run(
         ),
     };
     if matches!(mode, Mode::Write) {
-        lv_core::book::outline(&mut run, 8);
-        lv_core::book::make_chapters(&mut run);
+        lv_engine::game::book::outline(&mut run, 8);
+        lv_engine::game::book::make_chapters(&mut run);
     } else {
         let linea = run.host_line.clone();
         run.log_entry("host", "El Presentador", &linea, "host");
@@ -77,7 +77,7 @@ fn build_run(
 }
 
 fn store_preset(p: &str, title: &str, player: &str, mode: Mode) -> Result<Run, String> {
-    lv_core::presets::build(p, Some(title).filter(|t| !t.is_empty()), player, mode)
+    worldgen::presets::build(p, Some(title).filter(|t| !t.is_empty()), player, mode)
         .ok_or_else(|| format!("preset desconocido: {p}"))
 }
 
@@ -232,7 +232,7 @@ pub fn project_import(state: State<'_, AppState>, text: String) -> Value {
 
 #[tauri::command]
 pub fn preset_list() -> Value {
-    ok(json!({ "presets": lv_core::presets::list() }))
+    ok(json!({ "presets": worldgen::presets::list() }))
 }
 
 #[tauri::command]

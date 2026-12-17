@@ -6,3 +6,4 @@ license.workspace = true
 description = "Narrador procedural de LoreVinci: gramática de escena, bancos de texto, voces y medidor de estilo. Sin LLM."
 
 [dependencies]
+lv-engine = { path = "../engine" }

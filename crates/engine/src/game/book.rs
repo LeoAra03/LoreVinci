@@ -1,5 +1,5 @@
-use crate::model::{Beat, Chapter, Mode, Run};
-use crate::rng::Rng;
+use crate::game::model::{Beat, Chapter, Mode, Run};
+use crate::game::rng::Rng;
 
 const ACTS: [&str; 3] = ["Entrada", "Función", "Salida"];
 
@@ -82,7 +82,7 @@ pub fn draft(run: &mut Run, chapter_id: &str) -> Option<String> {
             ));
         }
         beats.push(format!("Y {} seguía sin resolverse.", goal));
-        paras.push(crate::prose::polish(&beats, &mut rng));
+        paras.push(crate::game::prose::polish(&beats, &mut rng));
     }
 
     paras.push(format!(
@@ -91,7 +91,7 @@ pub fn draft(run: &mut Run, chapter_id: &str) -> Option<String> {
 
     let text = paras.join("\n\n");
     let text = if run.chapters[idx].target < 400 {
-        crate::prose::tighten(&text)
+        crate::game::prose::tighten(&text)
     } else {
         text
     };
@@ -117,10 +117,10 @@ pub fn revise(run: &mut Run, chapter_id: &str, op: &str) -> Option<String> {
     }
     let mut rng = run.rng(&format!("rev:{chapter_id}:{op}"));
     let out = match op {
-        "tighten" => crate::prose::tighten(&src),
-        "expand" => crate::prose::expand(&src, &mut rng),
-        "reframe" => crate::prose::reframe(&src, &mut rng),
-        _ => crate::prose::polish(&crate::text::sentences(&src), &mut rng),
+        "tighten" => crate::game::prose::tighten(&src),
+        "expand" => crate::game::prose::expand(&src, &mut rng),
+        "reframe" => crate::game::prose::reframe(&src, &mut rng),
+        _ => crate::game::prose::polish(&crate::game::text::sentences(&src), &mut rng),
     };
     run.chapters[idx].paragraphs = out
         .split("\n\n")
@@ -210,7 +210,7 @@ pub fn import_manuscript(run: &mut Run, text: &str) -> usize {
         let mut w = 0usize;
         let mut n = 0usize;
         for p in all {
-            w += crate::text::words(&p);
+            w += crate::game::text::words(&p);
             cur.push(p);
             if w >= 900 {
                 n += 1;
@@ -236,7 +236,7 @@ fn push_imported(run: &mut Run, sections: Vec<(String, Vec<String>)>) -> usize {
         } else {
             t
         };
-        let words: usize = paras.iter().map(|p| crate::text::words(p)).sum();
+        let words: usize = paras.iter().map(|p| crate::game::text::words(p)).sum();
         run.chapters.push(Chapter {
             id: format!("c{}", run.chapters.len() + 1),
             title,

@@ -1,10 +1,10 @@
-use lv_core::model::Run;
-use lv_core::text::escape_html;
+use lv_engine::game::model::Run;
+use lv_engine::game::text::escape_html;
 
 pub fn bytes(run: &Run, fmt: &str) -> Option<(String, Vec<u8>)> {
-    let slug = lv_core::text::slug(&run.title);
+    let slug = lv_engine::game::text::slug(&run.title);
     match fmt {
-        "md" => Some((format!("{slug}.md"), lv_core::book::manuscript(run).into_bytes())),
+        "md" => Some((format!("{slug}.md"), lv_engine::game::book::manuscript(run).into_bytes())),
         "html" => Some((format!("{slug}.html"), html(run).into_bytes())),
         "epub" => Some((format!("{slug}.epub"), epub(run))),
         _ => None,

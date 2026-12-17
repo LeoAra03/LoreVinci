@@ -9,6 +9,13 @@
 /// Versión del narrador procedural.
 pub const NARRATOR_VERSION: u32 = 1;
 
+/// Prosa de escena (migrada de `lv-core::prose`, §4): pulido de beats y las
+/// tres operaciones de revisión. F3 escribe sobre esta base las cuatro
+/// capas del §5.8.
+pub mod prose {
+    pub use lv_engine::game::prose::*;
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

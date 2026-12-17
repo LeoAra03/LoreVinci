@@ -1,14 +1,14 @@
-use crate::dice::Band;
-use crate::model::Run;
-use crate::rng::Rng;
+use crate::game::dice::Band;
+use crate::game::model::Run;
+use crate::game::rng::Rng;
 
 pub struct Turn {
     pub beats: Vec<String>,
     pub prose: String,
-    pub moves: Vec<crate::mind::Move>,
+    pub moves: Vec<crate::game::mind::Move>,
     pub hook: String,
     pub warnings: Vec<String>,
-    pub roll: Option<crate::dice::Roll>,
+    pub roll: Option<crate::game::dice::Roll>,
     pub mood: String,
 }
 
@@ -33,7 +33,7 @@ const HOOKS: [&str; 7] = [
     "El reloj de la carpa da una hora que no existe.",
 ];
 
-pub fn compose(run: &mut Run, action: &str, roll: Option<crate::dice::Roll>) -> Turn {
+pub fn compose(run: &mut Run, action: &str, roll: Option<crate::game::dice::Roll>) -> Turn {
     let mut rng = run.rng("scene");
     let mut beats: Vec<String> = Vec::new();
 
@@ -43,7 +43,7 @@ pub fn compose(run: &mut Run, action: &str, roll: Option<crate::dice::Roll>) -> 
 
     if !action.trim().is_empty() {
         let act = action.trim().trim_end_matches(['.', '!', '?']);
-        beats.push(format!("{} {}.", run.player.clone(), crate::text::lower_first(act)));
+        beats.push(format!("{} {}.", run.player.clone(), crate::game::text::lower_first(act)));
     }
 
     let mut warnings = Vec::new();
@@ -84,10 +84,10 @@ pub fn compose(run: &mut Run, action: &str, roll: Option<crate::dice::Roll>) -> 
             Some(c) => c.clone(),
             None => continue,
         };
-        let m = crate::mind::deliberate(run, &snapshot, &mut rng);
+        let m = crate::game::mind::deliberate(run, &snapshot, &mut rng);
         if let Some(c) = run.world.mind_mut(id) {
             c.last_line = m.line.clone();
-            c.remember(&format!("turno {}: {}", run.turn, crate::text::trim_words(&m.line, 12)));
+            c.remember(&format!("turno {}: {}", run.turn, crate::game::text::trim_words(&m.line, 12)));
             c.emotion = c.emotion.shift(if m.intent == "confrontar" { -1 } else { 1 });
             if m.intent == "confrontar" {
                 c.tension = (c.tension + 8).min(100);
@@ -125,8 +125,8 @@ pub fn compose(run: &mut Run, action: &str, roll: Option<crate::dice::Roll>) -> 
     let hook = rng.pick(&HOOKS).to_string();
     beats.push(hook.clone());
 
-    let prose = crate::prose::polish(&beats, &mut rng);
-    warnings.extend(crate::continuity::check(run, &prose));
+    let prose = crate::game::prose::polish(&beats, &mut rng);
+    warnings.extend(crate::game::continuity::check(run, &prose));
 
     let mood = run
         .world
@@ -159,7 +159,7 @@ pub fn suggestions(run: &Run) -> Vec<(String, String)> {
     out.push(("Cruzar la pista sin mirar atrás".into(), "bold".into()));
     if let Some(f) = run.facts.iter().rev().find(|f| f.weight >= 2) {
         out.push((
-            format!("Sacar a la luz lo de «{}»", crate::text::trim_words(&f.text, 8)),
+            format!("Sacar a la luz lo de «{}»", crate::game::text::trim_words(&f.text, 8)),
             "bold".into(),
         ));
     } else {

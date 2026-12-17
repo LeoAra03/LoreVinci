@@ -104,9 +104,9 @@ fn main() {
                     std::process::exit(1);
                 }
             };
-            let mut run = lv_core::presets::empty_world(&title, "manuscrito importado", "Tú", lv_core::model::Mode::Write);
-            let n = lv_core::book::import_manuscript(&mut run, &text);
-            let words = lv_core::book::word_count(&run);
+            let mut run = worldgen::presets::empty_world(&title, "manuscrito importado", "Tú", lv_engine::game::model::Mode::Write);
+            let n = lv_engine::game::book::import_manuscript(&mut run, &text);
+            let words = lv_engine::game::book::word_count(&run);
             if app.save(&run) {
                 println!("importado: {} — {n} capítulos, {words} palabras", run.id);
                 println!("ábrelo con: cargo run --release -p lv -- gift  →  Estudio");

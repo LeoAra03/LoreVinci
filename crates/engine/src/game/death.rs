@@ -1,4 +1,4 @@
-use crate::model::{Character, Emotion, Run};
+use crate::game::model::{Character, Emotion, Run};
 
 const EPITAPHS: [&str; 5] = [
     "Se lo llevó la pista, con permiso de todos.",
@@ -39,9 +39,9 @@ pub fn kill(run: &mut Run, id: &str, cause: &str) -> String {
     run.world.cast[idx].onstage = true;
     run.world.cast[idx].emotion = Emotion::Grief;
 
-    let epitaph = EPITAPHS[crate::rng::hash(&name) as usize % EPITAPHS.len()];
+    let epitaph = EPITAPHS[crate::game::rng::hash(&name) as usize % EPITAPHS.len()];
     let fact = format!("{name} murió por {cause}. {epitaph}");
-    let _ = crate::canon::assert(run, &fact, 3, false);
+    let _ = crate::game::canon::assert(run, &fact, 3, false);
     run.log_entry("mundo", &name, &format!("SALIDA POR LA TRAMPA. {epitaph}"), "death");
     run.world.push_event(&run.here.clone(), &format!("{name} cayó"), 3, "muerte");
 
@@ -84,7 +84,7 @@ pub fn successor(run: &mut Run) -> Option<String> {
     c.traits.fear = dead.traits.fear.clone();
     c.traits.impulse = (dead.traits.impulse + 0.1).min(0.8);
     c.portrait = rng.next_u32() as u64;
-    crate::mind::ensure_agenda(&mut c);
+    crate::game::mind::ensure_agenda(&mut c);
     c.remember(&format!("Hereda el sitio de {}.", dead.name));
     run.world.cast.push(c);
     run.log_entry("mundo", &name, "Entra por la puerta de servicio, con la misma cara.", "enter");

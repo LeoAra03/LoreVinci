@@ -1,5 +1,5 @@
-use crate::model::Run;
-use crate::rng::Rng;
+use crate::game::model::Run;
+use crate::game::rng::Rng;
 
 pub fn advance(run: &mut Run) {
     let mut rng = run.rng("world");
@@ -14,7 +14,7 @@ pub fn advance(run: &mut Run) {
     let offs = run.world.offscreen();
     for id in offs {
         if let Some(c) = run.world.mind_mut(&id) {
-            if let Some(ev) = crate::mind::tick_offscreen(c, &mut rng) {
+            if let Some(ev) = crate::game::mind::tick_offscreen(c, &mut rng) {
                 let name = c.name.clone();
                 let impact = if rng.chance(0.25) { 3 } else { 1 };
                 run.world.push_event(&place, &ev, impact, &name);

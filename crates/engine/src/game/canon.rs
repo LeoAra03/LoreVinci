@@ -1,4 +1,4 @@
-use crate::model::{Fact, Run};
+use crate::game::model::{Fact, Run};
 
 pub fn assert(run: &mut Run, text: &str, weight: u8, doubt: bool) -> Result<u64, String> {
     if let Some(old) = contradicts(run, text) {
@@ -10,7 +10,7 @@ pub fn assert(run: &mut Run, text: &str, weight: u8, doubt: bool) -> Result<u64,
         text: text.to_string(),
         weight,
         doubt,
-        at: crate::now(),
+        at: crate::game::now(),
     });
     Ok(id)
 }
@@ -40,7 +40,7 @@ pub fn law(run: &Run) -> Vec<&Fact> {
 }
 
 pub fn extract(run: &mut Run, text: &str) {
-    for s in crate::text::sentences(text) {
+    for s in crate::game::text::sentences(text) {
         let low = s.to_lowercase();
         let weight = if low.contains("muere") || low.contains("muerte") || low.contains("nunca") {
             3
@@ -55,7 +55,7 @@ pub fn extract(run: &mut Run, text: &str) {
             let _ = assert(run, s.trim(), weight, false);
         }
     }
-    if run.facts.len() > 300 {
+    if run.facts.len() >= 300 {
         run.facts.remove(0);
     }
 }

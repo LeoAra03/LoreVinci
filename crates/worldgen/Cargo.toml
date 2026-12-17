@@ -6,3 +6,6 @@ license.workspace = true
 description = "Compilador de mundos de LoreVinci: tópico a mundo sellado. Determinista, sin LLM."
 
 [dependencies]
+lv-engine = { path = "../engine" }
+serde.workspace = true
+serde_json.workspace = true

@@ -1,4 +1,4 @@
-use crate::model::Run;
+use crate::game::model::Run;
 
 pub fn check(run: &Run, text: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -17,7 +17,7 @@ pub fn check(run: &Run, text: &str) -> Vec<String> {
         }
     }
 
-    let m = crate::anti_repeat::measure(text);
+    let m = crate::game::anti_repeat::measure(text);
     if m.meta > 0 {
         out.push("Hay muletillas de modelo en el texto.".into());
     }

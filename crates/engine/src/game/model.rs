@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::rng::Rng;
+use crate::game::rng::Rng;
 
 pub type Id = String;
 
@@ -113,7 +113,7 @@ impl Character {
     }
 
     pub fn remember(&mut self, text: &str) {
-        if self.memories.len() > 24 {
+        if self.memories.len() >= 24 {
             self.memories.remove(0);
         }
         self.memories.push(text.to_string());
@@ -121,7 +121,7 @@ impl Character {
 
     pub fn portrait_seed(&self) -> u64 {
         if self.portrait == 0 {
-            crate::rng::hash(&self.id) as u64
+            crate::game::rng::hash(&self.id) as u64
         } else {
             self.portrait
         }
@@ -220,13 +220,13 @@ impl World {
 
     pub fn push_event(&mut self, place: &str, text: &str, impact: u8, source: &str) {
         self.events.push(Event {
-            at: crate::now(),
+            at: crate::game::now(),
             place: place.to_string(),
             text: text.to_string(),
             impact,
             source: source.to_string(),
         });
-        if self.events.len() > 200 {
+        if self.events.len() >= 200 {
             self.events.remove(0);
         }
     }
@@ -272,7 +272,7 @@ pub struct Chapter {
 
 impl Chapter {
     pub fn words(&self) -> usize {
-        self.paragraphs.iter().map(|p| crate::text::words(p)).sum()
+        self.paragraphs.iter().map(|p| crate::game::text::words(p)).sum()
     }
 }
 
@@ -306,9 +306,9 @@ pub struct Run {
 
 impl Run {
     pub fn new(title: &str, world: World, player: &str, mode: Mode) -> Self {
-        let seed = crate::rng::hash(&format!("{title}:{player}:{}", world.id));
+        let seed = crate::game::rng::hash(&format!("{title}:{player}:{}", world.id));
         Self {
-            id: crate::rng::token(seed),
+            id: crate::game::rng::token(seed),
             title: title.to_string(),
             player: if player.trim().is_empty() {
                 "Tú".into()
@@ -319,8 +319,8 @@ impl Run {
             here: world.here_default(),
             world,
             seed,
-            created: crate::now(),
-            updated: crate::now(),
+            created: crate::game::now(),
+            updated: crate::game::now(),
             ..Default::default()
         }
     }
@@ -347,18 +347,18 @@ impl Run {
 
     pub fn log_entry(&mut self, role: &str, speaker: &str, text: &str, kind: &str) {
         self.log.push(Entry {
-            at: crate::now(),
+            at: crate::game::now(),
             role: role.to_string(),
             speaker: speaker.to_string(),
             text: text.to_string(),
             kind: kind.to_string(),
         });
-        if self.log.len() > 400 {
+        if self.log.len() >= 400 {
             self.log.remove(0);
         }
     }
 
     pub fn touch(&mut self) {
-        self.updated = crate::now();
+        self.updated = crate::game::now();
     }
 }

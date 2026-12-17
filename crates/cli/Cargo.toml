@@ -11,4 +11,6 @@ path = "src/main.rs"
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-lv-core = { path = "../core" }
+lv-engine = { path = "../engine" }
+worldgen = { path = "../worldgen" }
+narrator = { path = "../narrator" }

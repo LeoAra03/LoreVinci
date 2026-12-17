@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::text::{first_word, sentences, words};
+use crate::game::text::{first_word, sentences, words};
 
 #[derive(Debug, Default)]
 pub struct Measure {

@@ -1,5 +1,5 @@
-use crate::model::{Character, Emotion, Intent, Run, Step};
-use crate::rng::Rng;
+use crate::game::model::{Character, Emotion, Intent, Run, Step};
+use crate::game::rng::Rng;
 
 pub struct Move {
     pub npc: String,
@@ -90,7 +90,7 @@ pub fn deliberate(run: &Run, c: &Character, rng: &mut Rng) -> Move {
     }
 
     let mut line = if rng.chance(0.25) && !c.traits.tic.is_empty() {
-        format!("—{}", crate::text::capitalize(&c.traits.tic))
+        format!("—{}", crate::game::text::capitalize(&c.traits.tic))
     } else {
         bank(&c.traits.register).get(rng.range(6) as usize).copied().unwrap_or("—Aquí sigo.")
             .to_string()

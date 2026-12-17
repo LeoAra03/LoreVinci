@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::model::Run;
+use crate::game::model::Run;
 
 #[derive(Debug, Serialize)]
 pub struct Line {
@@ -50,7 +50,7 @@ pub fn script(run: &Run) -> Script {
 }
 
 pub fn choices(run: &Run) -> Vec<serde_json::Value> {
-    crate::scene::suggestions(run)
+    crate::game::scene::suggestions(run)
         .into_iter()
         .map(|(t, r)| serde_json::json!({ "text": t, "risk": r }))
         .collect()

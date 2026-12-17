@@ -12,5 +12,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
-lv-core = { path = "../core" }
+lv-engine = { path = "../engine" }
+worldgen = { path = "../worldgen" }
 store = { path = "../store" }

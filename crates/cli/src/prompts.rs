@@ -1,5 +1,5 @@
-use lv_core::dice::Roll;
-use lv_core::model::Run;
+use lv_engine::game::dice::Roll;
+use lv_engine::game::model::Run;
 
 pub const HOST: &str = r#"Eres el Narrador de un circo digital, en español, segunda persona del presente.
 Reglas:

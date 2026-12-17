@@ -1,5 +1,5 @@
-use crate::model::{Character, Clock, Mode, Run, Traits, World};
-use crate::rng::Rng;
+use lv_engine::game::model::{Character, Clock, Mode, Run, Traits, World};
+use lv_engine::game::rng::Rng;
 
 struct Seed {
     id: &'static str,
@@ -174,7 +174,7 @@ pub fn build(id: &str, title: Option<&str>, player: &str, mode: Mode) -> Option<
             _ => "que alguien la recuerde".into(),
         };
         c.traits.secret = format!("sabe algo de {}", seed.premise);
-        crate::mind::ensure_agenda(&mut c);
+        lv_engine::game::mind::ensure_agenda(&mut c);
         cast.push(c);
     }
 
@@ -196,7 +196,7 @@ pub fn build(id: &str, title: Option<&str>, player: &str, mode: Mode) -> Option<
 
     let mut run = Run::new(title.unwrap_or(seed.title), world, player, mode);
     for law in run.world.laws.clone() {
-        let _ = crate::canon::assert(&mut run, &law, 3, false);
+        let _ = lv_engine::game::canon::assert(&mut run, &law, 3, false);
     }
     run.host_line = "¡Bienvenidos, bienvenidos! No se salten las normas: el suelo se las come.".into();
     Some(run)
@@ -212,7 +212,7 @@ pub fn empty_world(title: &str, premise: &str, player: &str, mode: Mode) -> Run 
     ] {
         let mut c = character(id, name, role, reg, tic, fear, 0.4, &mut rng);
         c.traits.want = "salir de aquí".into();
-        crate::mind::ensure_agenda(&mut c);
+        lv_engine::game::mind::ensure_agenda(&mut c);
         cast.push(c);
     }
     let world = World {
@@ -229,7 +229,7 @@ pub fn empty_world(title: &str, premise: &str, player: &str, mode: Mode) -> Run 
     };
     let mut run = Run::new(title, world, player, mode);
     for law in run.world.laws.clone() {
-        let _ = crate::canon::assert(&mut run, &law, 3, false);
+        let _ = lv_engine::game::canon::assert(&mut run, &law, 3, false);
     }
     run.host_line = "Esto lo has montado tú. Yo solo pongo las luces.".into();
     run

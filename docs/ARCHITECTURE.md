@@ -70,15 +70,17 @@ Estado actual tras la primera sesión (§19 del encargo):
 | `crates/cli` | Migra del binario `lv` 3.0 (serve, gift, doctor, setup, uninstall, import, export, version) |
 | `crates/app` | Shell Tauri 2: ventana, menú nativo y comandos IPC del Anexo E sobre `store` (F1c) |
 | `crates/store` | F1c: SQLite (`rusqlite` bundled, FTS5), migraciones del Anexo A, documento atómico, copias con rotación de cinco, export/import con verificación SHA-256 |
-| `crates/{worldgen,narrator,export}` | Creados con README y test trivial |
+| `crates/{worldgen,narrator,export}` | `worldgen` con `presets` (migrado de core); `narrator` con `prose` (re-exportado); `export` esqueleto |
 | `ui/` | Sistema de diseño F1b: tokens, seis temas (claro y oscuro), editor de temas con validación AA, escala de texto y shell con navegación |
-| `crates/core` | Sigue existiendo (motor 3.0); sus módulos se portan a `engine` en F1 |
+| `crates/core` | Eliminado en F2: su capa de juego vive en `lv-engine::game` y `presets`/`prose` en `worldgen`/`narrator` |
 
 Pendiente de consolidación, en este orden:
 
-1. Portar `core/{model,mind,canon,scene}` a `crates/engine` y `core/book` a
+1. ~~Portar `core/{model,mind,canon,scene}` a `crates/engine` y `core/book` a
    `engine/book` + `export`, según la tabla de decisión del encargo (§4).
-   Sustituir `core/{prose,presets}` por `narrator` y `worldgen`.
+   Sustituir `core/{prose,presets}` por `narrator` y `worldgen`.~~ Hecho en
+   F2 (la capa de juego vive en `lv-engine::game`; `book` se completa con
+   `export` en F6).
 2. Portar `cli/src/export.rs` (zip y EPUB) a `crates/export`.
 3. Sustituir la persistencia JSON de `cli/src/store.rs` por `crates/store`
    con SQLite y las migraciones del Anexo A.
@@ -250,3 +252,25 @@ origen de azar y todo error es recuperable salvo `SealedProject`.
    dentro de su transacción). Identificadores de texto con marca de tiempo
    ordenable; nunca `thread_rng`. El CLI conserva su `data/` propio; el shell
    usa el directorio de datos de la aplicación (cada binario, su ámbito).
+9. **Migración core → engine (F2).** La capa de juego de `lv-core` vive en
+   `lv-engine::game` (modelo, mente, escena, mundo, vn, continuidad, canon,
+   muerte, libro, prosa y utilidades). La raíz de `lv-engine` conserva la
+   capa de paridad con el motor JS (rng/dice/template/anti_repeat de las
+   fixtures), intacta; no se mezclan: `lv_engine::dice` es el dado JS de las
+   fixtures y `lv_engine::game::dice` es el motor §5.2. `presets` pasa a
+   `worldgen::presets` y `prose` a `narrator::prose` (re-exportado desde el
+   juego hasta que F3 lo absorba). `lv-core` desaparece. El `Roll` del
+   Anexo D `{dc, die, margin, band, hidden}` sustituye al `Roll` 3.0.
+10. **DC §5.2 (fórmula de trabajo, revisable con el Anexo Q).** El contrato
+   fija `clamp(base + Δtier + estado + entorno + fatiga + sobreconfianza −
+   apoyo, 5, 95)` y las bases 20/35/50/65/80/92; la lectura operativa es:
+   el DC es umbral de éxito (dado ≤ DC), las bases corresponden a
+   Épica 20 · Experta 35 · Dura 50 · Media 65 · Común 80 · Sencilla 92, y
+   los términos llevan el signo de su impacto (fatiga −6 por fallo,
+   sobreconfianza −3 por éxito seguido, apoyo −3 por aliado en escena y se
+   RESTA — así el apoyo ayuda —, entorno 3 − presión/10, estado +4 sin
+   fallos, Δtier a cargo del llamador). Clase por intención (Anexo D):
+   diálogo→Común, exploración y social→Media, habilidad y gestión→Dura,
+   combate→Experta; Épica queda para los momentos que la pidan. Cada
+   término y mapeo es una decisión de diseño propia, parameterizada en
+   `Deltas` y `Class` para corregirla cuando el Anexo Q entre en disco.
