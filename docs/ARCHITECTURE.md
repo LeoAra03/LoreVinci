@@ -287,3 +287,23 @@ origen de azar y todo error es recuperable salvo `SealedProject`.
    doradas (12 por banda) congelan su hash FNV-1a de 64 bits en
    `crates/narrator/tests/doradas.txt`; el bucle §5.7 acepta narración
    delegada (`resolve_con`) y `narrator::narrar_para` es el enchufe.
+12. **Compilador de mundos (F4, Anexo K).** `crates/worldgen` implementa el
+   pipeline `tópico → borrador → sellado` en los módulos `topic`,
+   `research`, `ontology`, `geography`, `history`, `factions`, `lexicon` y
+   `seal`. Los 20 tópicos jugables viven en `topic::TOPICOS` (catálogo
+   propio de MundoRol; los 6 presets de §4 siguen intactos para la API
+   existente). El léxico son 12 familias fonológicas con topónimos en
+   `-holm/-darwin/-kesh/-vora/-lin`; 24 arquetipos alimentan las 10
+   facciones. «Conflictos 6×6» se interpreta como SEIS EJES de conflicto
+   (territorio, fe, comercio, sangre, lealtad, secreto) cruzados con
+   ESCALAMIENTO de 1 a 6: `factions::conflictos` devuelve 6 conflictos
+   activos, uno por eje. El borrador admite fijar/reroldar/editar/descartar
+   con ids estables (el reroll va por `fork("reroll:{id}:{n}")` para no
+   desplazar el resto del stream); al sellar, la coherencia se verifica con
+   `canon::assert` y una pieza incoherente se regenera una vez con
+   `fork("repair")`. La wiki (`research`) es local: caché de 30 días
+   (`TTL_30_DIAS`) en memoria o en un directorio que la capa de comandos
+   aporte, y `sin_fuentes` cuando no hay corpus ni caché vigente; el motor
+   nunca hace red. El mapa es un SVG estático sin scripts (regla de
+   export). Determinismo: mismo tópico y semilla → mismo `sellado` (hash
+   FNV-1a 64 del canon).
