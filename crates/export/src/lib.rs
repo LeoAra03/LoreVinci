@@ -2,7 +2,8 @@
 //!
 //! EPUB 3 se escribe sin dependencias externas: `mimetype` es la primera
 //! entrada ZIP, almacenada sin compresión, seguida de container.xml, nav, OPF
-//! y XHTML por capítulo. PDF/DOCX quedan fuera de este alcance.
+//! y XHTML por capítulo. DOCX usa OOXML y PDF 1.4 usa WinAnsi; ambos son
+//! offline, tienen límites y rechazan pérdidas de datos.
 
 use lv_engine::game::model::Run;
 use lv_engine::game::text::{escape_html, slug};
@@ -302,6 +303,10 @@ fn pdf(run: &Run) -> Result<Vec<u8>, ExportError> {
         }
         current_y -= line_height;
     };
+    for line in wrap_pdf_text(&run.title, 84) {
+        push_line(line, 18);
+    }
+    push_line(String::new(), 11);
     for chapter in &run.chapters {
         for line in wrap_pdf_text(&chapter.title, 84) {
             push_line(line, 16);
@@ -602,6 +607,8 @@ mod tests {
             .and_then(|value| value.parse::<usize>().ok())
             .expect("xref count");
         assert_eq!(count, 6);
+        let free_entry = lines.next().expect("xref free row");
+        assert!(free_entry.contains("f"));
         let offsets: Vec<usize> = lines
             .take(count - 1)
             .map(|line| {
@@ -646,7 +653,7 @@ mod tests {
     #[test]
     fn rechaza_formato_y_manuscrito_vacios_sin_perder_datos() {
         let mut run = sample();
-        assert!(bytes(&run, "pdf").is_err());
+        assert!(bytes(&run, "unknown").is_err());
         run.chapters[0].paragraphs[0].push('\0');
         assert!(
             bytes(&run, "docx").is_err(),
