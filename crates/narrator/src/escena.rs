@@ -309,6 +309,53 @@ pub fn componer(run: &mut Run, accion: &str, banda: &str, rng: &mut Rng) -> Vec<
     // Gancho final (cierre sin pregunta, Anexo C).
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Gancho, rng);
 
+    // Anexo C: entorno cada cuatro beats. El reparto round-robin puede
+    // dejar ventanas sin entorno: se sustituye una frase de relleno del
+    // beat infractor por una de ambiente (el tipo cuenta en el beat).
+    {
+        let b = beats_objetivo;
+        for _ in 0..(b + 4) {
+            let mut beat_entorno = vec![false; b];
+            for (i, (tipo, _)) in frases.iter().enumerate() {
+                if *tipo == Tipo::Entorno {
+                    beat_entorno[i % b] = true;
+                }
+            }
+            let hueco = (0..b.saturating_sub(3)).find(|&s| {
+                !(beat_entorno[s] || beat_entorno[s + 1] || beat_entorno[s + 2] || beat_entorno[s + 3])
+            });
+            let Some(s) = hueco else { break };
+            let mut colocado = false;
+            for t in [s + 1, s + 2, s + 3, s] {
+                let Some(i) = frases.iter().enumerate().find_map(|(i, (tipo, _))| {
+                    if i % b == t
+                        && matches!(tipo, Tipo::Transicion | Tipo::Reaccion | Tipo::Dialogo)
+                    {
+                        Some(i)
+                    } else {
+                        None
+                    }
+                }) else {
+                    continue;
+                };
+                let nueva = escoger(
+                    banco_por_tipo(Tipo::Entorno, banda),
+                    Tipo::Entorno,
+                    rng,
+                    &buffer_base,
+                    &aperturas_previas,
+                    &mut usadas,
+                );
+                frases[i] = (Tipo::Entorno, nueva);
+                colocado = true;
+                break;
+            }
+            if !colocado {
+                break;
+            }
+        }
+    }
+
     // Reparación anti-reciclado (Anexo H): la escena medida contra el
     // buffer de las escenas previas debe bajar del 4 %. Se mide sobre el
     // texto final (orden de beats, el mismo que verá el test) y se sustituye
