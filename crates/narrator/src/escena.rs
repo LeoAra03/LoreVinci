@@ -99,7 +99,7 @@ fn escoger(
 ) -> String {
     let mut mejor = String::new();
     let mut mejor_puntaje = f64::MAX;
-    for _ in 0..12 {
+    for _ in 0..24 {
         let cand = rng.pick(banco).clone();
         if usadas.contains(&cand) {
             continue;
@@ -130,15 +130,41 @@ fn escoger(
     mejor
 }
 
-fn frase_accion(raw: &str) -> String {
+/// Moldes de la frase de acción (§5.8: la acción declarada, enmarcada en
+/// frases de 6 a 22 palabras). Se escoge el de menor reciclado de trigramas
+/// contra el buffer, para que el marco fijo no consuma el presupuesto del
+/// Anexo H escena tras escena.
+const MOLDES_ACCION: [&str; 6] = [
+    "Haces lo que has dicho — {} — y el mundo responde a su ritmo.",
+    "Lo has dicho y lo has hecho: {}. El mundo, a su ritmo, lo recoge.",
+    "Obras en consecuencia: {}. El ritmo del mundo te acompaña.",
+    "Te atienes a tus palabras: {}. Y el mundo sigue su pulso.",
+    "Ni más ni menos de lo dicho: {}. El mundo lo toma y responde.",
+    "Cumples tu palabra — {} — y la escena gira a tu compás.",
+];
+
+fn frase_accion(raw: &str, rng: &mut Rng, buffer: &str) -> String {
     let act = lv_engine::game::text::trim_words(raw.trim().trim_end_matches(['.', '!', '?']), 9);
     if act.is_empty() {
         return banks::ACCIONES[0].clone();
     }
-    format!(
-        "Haces lo que has dicho — {} — y el mundo responde a su ritmo.",
-        lv_engine::game::text::lower_first(&act)
-    )
+    let act = lv_engine::game::text::lower_first(&act);
+    let mut mejor = String::new();
+    let mut mejor_puntaje = f64::MAX;
+    for molde in MOLDES_ACCION {
+        let cand = molde.replace("{}", &act);
+        let puntaje = antirep::reciclado(&cand, buffer);
+        if puntaje < mejor_puntaje - f64::EPSILON {
+            mejor_puntaje = puntaje;
+            mejor = cand;
+        } else if (puntaje - mejor_puntaje).abs() <= f64::EPSILON {
+            // Empate: el azar decide entre los mejores (determinista vía Rng).
+            if rng.range(2) == 1 {
+                mejor = cand;
+            }
+        }
+    }
+    mejor
 }
 
 /// Capa 3: viste un diálogo con la voz del NPC que esté en escena. La
@@ -218,7 +244,7 @@ pub fn componer(run: &mut Run, accion: &str, banda: &str, rng: &mut Rng) -> Vec<
     // Esqueleto: apertura, entorno, acción, banda, reacción y gancho.
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Apertura, rng);
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Entorno, rng);
-    frases.push((Tipo::Accion, frase_accion(accion)));
+    frases.push((Tipo::Accion, frase_accion(accion, rng, &buffer)));
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Banda, rng);
     if banda == "crítico" {
         // Efecto + testigo + título: la gesta ya trae los tres, y el
