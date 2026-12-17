@@ -72,8 +72,8 @@ Estado actual tras la primera sesión (§19 del encargo):
 | `crates/store` | SQLite (`rusqlite` bundled, FTS5), documento atómico, copias con rotación de cinco, export/import SHA-256 y migración 0002 para caché de imágenes local con límites de tipo/tamaño y rotación. |
 | `crates/worldgen` | F4 reforzada: tópicos libres, borrador editable, fijar/desfijar, reroll, edición, descarte con mínimos y sellado; UI agrupada por piezas; pruebas multi-semilla del compilador y jugabilidad. Cierre F4 condicionado al resto del DoD y validación local Rust. |
 | `crates/narrator` | F3: gramática, bancos, voces, medidor, anti-repetición y 60 hashes de escenas doradas; sus puertas Rust deben validarse en CI antes de considerar F3 cerrado |
-| `crates/export` | Markdown, HTML imprimible y EPUB 3 ZIP offline con `mimetype` primero/sin comprimir, OPF/nav/XHTML y pruebas de cabeceras, CRC y entradas; DOCX/PDF dedicados pendientes, así que F5 sigue abierta. |
-| `ui/` | F5: editor por capítulo, revisiones deterministas por selección o capítulo, deshacer y exportación MD/HTML/EPUB. F6: fondo y retrato vectorial local por semilla, paletas y voz del sistema opcional con mezcla local ajustable; caché WebView + SQLite (máx. 64 recursos). No se declara cerrada F5 (faltan DOCX/PDF dedicados) ni el DoD total de F6. |
+| `crates/export` | Markdown, HTML, EPUB 3, DOCX OOXML y PDF 1.4 offline. EPUB/DOCX usan ZIP local con pruebas de entradas/CRC; PDF valida xref, offsets, páginas, WinAnsi y rechaza glifos no representables sin tocar el original. |
+| `ui/` | F5: editor por capítulo, revisiones por selección o capítulo, borrador que conserva texto anterior, deshacer y descargas MD/HTML/EPUB/DOCX/PDF. F6: atmósfera y retratos vectoriales locales, caché SQLite integrada y limitada, paletas y voz del sistema opcional con mezcla local; hay prueba del resolver UI + persistencia SQLite. Pendiente cotejar cierre total F5/F6 con DoD y puertas F4. |
 | `crates/core` | Eliminado en F2: su capa de juego vive en `lv-engine::game` y `presets`/`prose` en `worldgen`/`narrator` |
 
 Pendiente de consolidación, en este orden:

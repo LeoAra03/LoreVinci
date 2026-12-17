@@ -6,12 +6,22 @@
 
 use lv_engine::game::model::Run;
 use lv_engine::game::text::{escape_html, slug};
+use std::fmt::Write as _;
 
 pub const EXPORT_VERSION: u32 = 1;
 const MAX_EXPORT_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportError(pub String);
+
+fn checked_output(filename: String, content: Vec<u8>) -> Result<(String, Vec<u8>), ExportError> {
+    if content.len() > MAX_EXPORT_BYTES {
+        return Err(ExportError(
+            "el archivo final supera el límite de 16 MiB".into(),
+        ));
+    }
+    Ok((filename, content))
+}
 
 /// Entrega un archivo editorial serializado, listo para guardar localmente.
 pub fn bytes(run: &Run, format: &str) -> Result<(String, Vec<u8>), ExportError> {
@@ -44,11 +54,22 @@ pub fn bytes(run: &Run, format: &str) -> Result<(String, Vec<u8>), ExportError> 
         &generated_slug
     };
     match format {
-        "md" => Ok((format!("{file_slug}.md"), manuscript(run).into_bytes())),
-        "html" => Ok((format!("{file_slug}.html"), html(run).into_bytes())),
-        "epub" => Ok((format!("{file_slug}.epub"), epub(run))),
+        "md" => checked_output(format!("{file_slug}.md"), manuscript(run).into_bytes()),
+        "html" => {
+            validate_xml_run(run)?;
+            checked_output(format!("{file_slug}.html"), html(run).into_bytes())
+        }
+        "epub" => {
+            validate_xml_run(run)?;
+            checked_output(format!("{file_slug}.epub"), epub(run))
+        }
+        "docx" => {
+            validate_xml_run(run)?;
+            checked_output(format!("{file_slug}.docx"), docx(run))
+        }
+        "pdf" => checked_output(format!("{file_slug}.pdf"), pdf(run)?),
         _ => Err(ExportError(
-            "formato no compatible; usa md, html o epub".into(),
+            "formato no compatible; usa md, html, epub, docx o pdf".into(),
         )),
     }
 }
@@ -130,6 +151,235 @@ fn epub(run: &Run) -> Vec<u8> {
     );
     files.push(("OEBPS/content.opf".into(), opf.into_bytes()));
     zip_store(&files)
+}
+
+fn valid_xml_character(character: char) -> bool {
+    matches!(character as u32, 0x9 | 0xa | 0xd | 0x20..=0xd7ff | 0xe000..=0xfffd | 0x10000..=0x10ffff)
+}
+
+fn validate_xml_run(run: &Run) -> Result<(), ExportError> {
+    let values = std::iter::once(run.id.as_str())
+        .chain(std::iter::once(run.title.as_str()))
+        .chain(run.chapters.iter().flat_map(|chapter| {
+            std::iter::once(chapter.title.as_str())
+                .chain(chapter.paragraphs.iter().map(String::as_str))
+        }));
+    if values
+        .into_iter()
+        .flat_map(str::chars)
+        .any(|character| !valid_xml_character(character))
+    {
+        return Err(ExportError(
+            "el texto contiene caracteres de control que XML no admite; no se modificó la obra"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
+fn xml_escape(value: &str) -> String {
+    let valid: String = value
+        .chars()
+        .map(|character| character as u32)
+        .filter(|code| matches!(*code, 0x9 | 0xa | 0xd | 0x20..=0xd7ff | 0xe000..=0xfffd | 0x10000..=0x10ffff))
+        .filter_map(char::from_u32)
+        .collect();
+    escape_html(&valid)
+}
+
+fn word_paragraph(text: &str, style: &str) -> String {
+    format!(
+        "<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
+        xml_escape(text)
+    )
+}
+
+fn docx(run: &Run) -> Vec<u8> {
+    let mut document = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><w:body>",
+    );
+    document.push_str(&word_paragraph(&run.title, "Title"));
+    for chapter in &run.chapters {
+        document.push_str(&word_paragraph(&chapter.title, "Heading1"));
+        for paragraph in &chapter.paragraphs {
+            document.push_str(&word_paragraph(paragraph, "Normal"));
+        }
+    }
+    document.push_str("<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>");
+    let content_types = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>"#.to_vec();
+    let root_relationships = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#.to_vec();
+    let document_relationships = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>"#.to_vec();
+    let styles = br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:keepNext/><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style></w:styles>"#.to_vec();
+    let files = vec![
+        ("[Content_Types].xml".to_string(), content_types),
+        ("_rels/.rels".to_string(), root_relationships),
+        ("word/document.xml".to_string(), document.into_bytes()),
+        ("word/styles.xml".to_string(), styles),
+        (
+            "word/_rels/document.xml.rels".to_string(),
+            document_relationships,
+        ),
+    ];
+    zip_store(&files)
+}
+
+fn win_ansi(character: char) -> Option<u8> {
+    let code = character as u32;
+    if code <= 0x7f || (0xa0..=0xff).contains(&code) {
+        return Some(code as u8);
+    }
+    Some(match character {
+        '€' => 0x80,
+        '‚' => 0x82,
+        'ƒ' => 0x83,
+        '„' => 0x84,
+        '…' => 0x85,
+        '†' => 0x86,
+        '‡' => 0x87,
+        'ˆ' => 0x88,
+        '‰' => 0x89,
+        'Š' => 0x8a,
+        '‹' => 0x8b,
+        'Œ' => 0x8c,
+        'Ž' => 0x8e,
+        '‘' => 0x91,
+        '’' => 0x92,
+        '“' => 0x93,
+        '”' => 0x94,
+        '•' => 0x95,
+        '–' => 0x96,
+        '—' => 0x97,
+        '˜' => 0x98,
+        '™' => 0x99,
+        'š' => 0x9a,
+        '›' => 0x9b,
+        'œ' => 0x9c,
+        'ž' => 0x9e,
+        'Ÿ' => 0x9f,
+        _ => return None,
+    })
+}
+
+fn wrap_pdf_text(text: &str, max_chars: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let word_len = word.chars().count();
+        if !line.is_empty() && line.chars().count() + 1 + word_len <= max_chars {
+            line.push(' ');
+            line.push_str(word);
+        } else {
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            if word_len <= max_chars {
+                line.push_str(word);
+            } else {
+                let chars: Vec<char> = word.chars().collect();
+                for chunk in chars.chunks(max_chars) {
+                    lines.push(chunk.iter().collect());
+                }
+            }
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+fn pdf(run: &Run) -> Result<Vec<u8>, ExportError> {
+    let mut pages: Vec<Vec<(String, u8)>> = vec![Vec::new()];
+    let mut current_y = 744i32;
+    let mut push_line = |text: String, size: u8| {
+        let line_height = if size > 12 { 20 } else { 15 };
+        if current_y - line_height < 50 {
+            pages.push(Vec::new());
+            current_y = 744;
+        }
+        if let Some(page) = pages.last_mut() {
+            page.push((text, size));
+        }
+        current_y -= line_height;
+    };
+    for chapter in &run.chapters {
+        for line in wrap_pdf_text(&chapter.title, 84) {
+            push_line(line, 16);
+        }
+        push_line(String::new(), 11);
+        for paragraph in &chapter.paragraphs {
+            for line in wrap_pdf_text(paragraph, 92) {
+                push_line(line, 11);
+            }
+            push_line(String::new(), 11);
+        }
+    }
+    let mut content_streams = Vec::new();
+    for page in &pages {
+        let mut stream = String::from("BT\n");
+        let mut y = 744i32;
+        for (line, size) in page {
+            if !line.is_empty() {
+                let mut encoded = String::with_capacity(line.len() * 2);
+                for character in line.chars() {
+                    let byte = win_ansi(character).ok_or_else(|| ExportError(format!(
+                        "el PDF con Helvetica no puede representar U+{:04X}; conserva el texto y exporta DOCX/EPUB",
+                        character as u32
+                    )))?;
+                    let _ = write!(encoded, "{byte:02X}");
+                }
+                let _ = writeln!(stream, "/F1 {size} Tf 1 0 0 1 54 {y} Tm <{encoded}> Tj");
+            }
+            y -= if *size > 12 { 20 } else { 15 };
+        }
+        stream.push_str("ET\n");
+        content_streams.push(stream.into_bytes());
+    }
+
+    let page_count = content_streams.len();
+    let object_count = 3 + page_count * 2;
+    let mut objects: Vec<Vec<u8>> = Vec::with_capacity(object_count);
+    objects.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
+    let kids: String = (0..page_count)
+        .map(|index| format!("{} 0 R ", 4 + index * 2))
+        .collect();
+    objects.push(format!("<< /Type /Pages /Kids [{kids}] /Count {page_count} >>").into_bytes());
+    objects.push(
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_vec(),
+    );
+    for (index, stream) in content_streams.into_iter().enumerate() {
+        let content_id = 5 + index * 2;
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_id} 0 R >>"
+        ).into_bytes());
+        let mut content_object = format!("<< /Length {} >>\nstream\n", stream.len()).into_bytes();
+        content_object.extend_from_slice(&stream);
+        content_object.extend_from_slice(b"endstream");
+        objects.push(content_object);
+    }
+    let mut output = b"%PDF-1.4\n% LoreVinci offline export\n".to_vec();
+    let mut offsets = Vec::with_capacity(objects.len());
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(output.len());
+        output.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+        output.extend_from_slice(object);
+        output.extend_from_slice(b"\nendobj\n");
+    }
+    let xref_offset = output.len();
+    output.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
+    output.extend_from_slice(b"0000000000 65535 f \n");
+    for offset in offsets {
+        output.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    output.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    Ok(output)
 }
 
 fn crc32(data: &[u8]) -> u32 {
@@ -299,6 +549,89 @@ mod tests {
     }
 
     #[test]
+    fn docx_contiene_partes_ooxml_zip_y_preserva_el_manuscrito() {
+        let (_, archive) = bytes(&sample(), "docx").expect("DOCX generado");
+        let entries = entries_from_stored_zip(&archive);
+        let names: Vec<&str> = entries.iter().map(|entry| entry.0.as_str()).collect();
+        assert!(names.contains(&"[Content_Types].xml"));
+        assert!(names.contains(&"_rels/.rels"));
+        assert!(names.contains(&"word/document.xml"));
+        assert!(names.contains(&"word/styles.xml"));
+        assert!(names.contains(&"word/_rels/document.xml.rels"));
+        let document = entries
+            .iter()
+            .find(|entry| entry.0 == "word/document.xml")
+            .expect("document.xml");
+        let document = String::from_utf8_lossy(&document.1);
+        assert!(document.contains("Capítulo &lt;uno&gt;"));
+        assert!(document.contains("Texto que debe sobrevivir sin pérdida."));
+    }
+
+    fn hex_win_ansi(text: &str) -> String {
+        text.chars()
+            .map(|character| format!("{:02X}", win_ansi(character).expect("WinAnsi sample")))
+            .collect()
+    }
+
+    #[test]
+    fn pdf_14_tiene_xref_valido_paginas_y_texto_winansi() {
+        let run = sample();
+        let (_, document) = bytes(&run, "pdf").expect("PDF generado");
+        let text = String::from_utf8(document.clone()).expect("PDF generado como ASCII");
+        assert!(text.starts_with("%PDF-1.4\n"));
+        assert!(text.ends_with("%%EOF\n"));
+        assert_eq!(text.matches("/Type /Page ").count(), 1);
+        assert!(text.contains(&format!(
+            "<{}> Tj",
+            hex_win_ansi("Texto que debe sobrevivir sin pérdida.")
+        )));
+        let xref = text.find("xref\n").expect("xref existe");
+        let startxref = text.rfind("startxref\n").expect("startxref existe");
+        let declared = text[startxref + "startxref\n".len()..]
+            .lines()
+            .next()
+            .expect("xref offset")
+            .parse::<usize>()
+            .expect("offset numérico");
+        assert_eq!(declared, xref);
+        let mut lines = text[xref..].lines();
+        assert_eq!(lines.next(), Some("xref"));
+        let count = lines
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse::<usize>().ok())
+            .expect("xref count");
+        assert_eq!(count, 6);
+        let offsets: Vec<usize> = lines
+            .take(count - 1)
+            .map(|line| {
+                line.split_whitespace()
+                    .next()
+                    .expect("xref row")
+                    .parse()
+                    .expect("xref offset")
+            })
+            .collect();
+        for (index, offset) in offsets.iter().enumerate() {
+            assert!(text[*offset..].starts_with(&format!("{} 0 obj", index + 1)));
+        }
+    }
+
+    #[test]
+    fn pdf_pagina_y_rechaza_un_caracter_que_la_fuente_no_puede_representar() {
+        let mut run = sample();
+        run.chapters[0].paragraphs = vec!["línea con acentos ".repeat(700)];
+        let (_, document) = bytes(&run, "pdf").expect("PDF paginado");
+        let text = String::from_utf8_lossy(&document);
+        assert!(text.matches("/Type /Page ").count() > 1);
+        run.chapters[0].paragraphs = vec!["texto 漢字".into()];
+        assert!(
+            bytes(&run, "pdf").is_err(),
+            "no debe silenciar pérdida de glifos"
+        );
+    }
+
+    #[test]
     fn html_escapa_contenido_y_markdown_preserva_parrafos() {
         let run = sample();
         let (_, html) = bytes(&run, "html").expect("HTML generado");
@@ -314,6 +647,12 @@ mod tests {
     fn rechaza_formato_y_manuscrito_vacios_sin_perder_datos() {
         let mut run = sample();
         assert!(bytes(&run, "pdf").is_err());
+        run.chapters[0].paragraphs[0].push('\0');
+        assert!(
+            bytes(&run, "docx").is_err(),
+            "XML inválido no debe truncar el texto"
+        );
+        run.chapters[0].paragraphs[0].pop();
         run.chapters.clear();
         assert!(bytes(&run, "epub").is_err());
     }

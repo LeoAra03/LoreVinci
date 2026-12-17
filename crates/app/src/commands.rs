@@ -270,6 +270,11 @@ fn studio_run(state: &AppState, project_id: &str) -> Result<Run, Value> {
         .map_err(|error| err("obra_invalida", &error.to_string(), false))
 }
 
+fn append_continuation(mut existing: Vec<String>, mut continuation: Vec<String>) -> Vec<String> {
+    existing.append(&mut continuation);
+    existing
+}
+
 fn save_studio_run(
     state: &AppState,
     project_id: &str,
@@ -351,6 +356,8 @@ pub fn studio_export(state: State<'_, AppState>, project_id: String, format: Str
         Ok((filename, bytes)) => {
             let mime = match format.as_str() {
                 "epub" => "application/epub+zip",
+                "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "pdf" => "application/pdf",
                 "html" => "text/html;charset=utf-8",
                 _ => "text/markdown;charset=utf-8",
             };
@@ -453,10 +460,8 @@ pub fn studio_chapter_draft(
         .iter_mut()
         .find(|chapter| chapter.id == chapter_id)
     {
-        let mut continuation = std::mem::take(&mut chapter.paragraphs);
-        let mut combined = previous;
-        combined.append(&mut continuation);
-        chapter.paragraphs = combined;
+        let continuation = std::mem::take(&mut chapter.paragraphs);
+        chapter.paragraphs = append_continuation(previous, continuation);
         chapter.status = "borrador".to_string();
     }
     run.touch();
@@ -1105,6 +1110,32 @@ pub fn world_seal(
     ok(json!({ "project": project, "run": run, "seal_hash": format!("{:016x}", compiled.sellado) }))
 }
 
+fn store_visual_svg(state: &AppState, key: &str, content: &str) -> Result<(), String> {
+    if content.len() > 1024 * 1024 {
+        return Err("el SVG supera 1 MiB".into());
+    }
+    let normalized = content.to_ascii_lowercase();
+    if !normalized.contains("<svg")
+        || normalized.contains("<script")
+        || normalized.contains("<foreignobject")
+        || normalized.contains("javascript:")
+        || normalized.contains("onload=")
+    {
+        return Err("el SVG no pasó la validación local".into());
+    }
+    state
+        .store
+        .put_asset(key, "image/svg+xml", content.as_bytes())
+        .map_err(|error| error.to_string())
+}
+
+fn load_visual_asset(state: &AppState, key: &str) -> Result<Option<(String, Vec<u8>)>, String> {
+    state
+        .store
+        .get_asset(key)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub fn visual_asset_get(state: State<'_, AppState>, key: String) -> Value {
     if key.trim().is_empty() || key.len() > 240 {
@@ -1114,10 +1145,10 @@ pub fn visual_asset_get(state: State<'_, AppState>, key: String) -> Value {
             true,
         );
     }
-    match state.store.get_asset(&key) {
+    match load_visual_asset(&state, &key) {
         Ok(Some((mime, payload))) => ok(json!({ "mime": mime, "base64": base64(&payload) })),
         Ok(None) => err("asset_no_encontrado", "recurso ausente de caché", true),
-        Err(error) => err_from(&error),
+        Err(message) => err("cache_asset", &message, true),
     }
 }
 
@@ -1128,25 +1159,12 @@ pub fn visual_asset_put(
     mime: String,
     content: String,
 ) -> Value {
-    if mime != "image/svg+xml" || content.len() > 1024 * 1024 {
-        return err(
-            "asset_invalido",
-            "solo se permiten SVG locales de hasta 1 MiB",
-            true,
-        );
+    if mime != "image/svg+xml" {
+        return err("asset_invalido", "solo se permiten SVG locales", true);
     }
-    let normalized = content.to_ascii_lowercase();
-    if !normalized.contains("<svg")
-        || normalized.contains("<script")
-        || normalized.contains("<foreignobject")
-        || normalized.contains("javascript:")
-        || normalized.contains("onload=")
-    {
-        return err("asset_invalido", "el SVG no pasó la validación local", true);
-    }
-    match state.store.put_asset(&key, &mime, content.as_bytes()) {
+    match store_visual_svg(&state, &key, &content) {
         Ok(()) => ok(json!({})),
-        Err(error) => err_from(&error),
+        Err(message) => err("asset_invalido", &message, true),
     }
 }
 
@@ -1208,6 +1226,40 @@ mod tests {
         let run2: Run = serde_json::from_value(back).unwrap();
         assert_eq!(serde_json::to_value(&run2).unwrap(), doc);
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn continuar_borrador_conserva_todos_los_parrafos_anteriores() {
+        let original = vec!["texto escrito por la persona".to_string()];
+        let generated = vec!["continuación local".to_string()];
+        assert_eq!(
+            append_continuation(original, generated),
+            vec!["texto escrito por la persona", "continuación local"]
+        );
+    }
+
+    #[test]
+    fn flujo_visual_valida_guarda_y_recupera_desde_sqlite() {
+        let root = temp_root("visual-cache");
+        let state = AppState::new(&root).unwrap();
+        let key = "lorevinci.scene.background.v1:run-a:chapter-a";
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>"#;
+        store_visual_svg(&state, key, svg).unwrap();
+        assert!(store_visual_svg(&state, "bad", "<svg><script>alert(1)</script></svg>").is_err());
+        assert_eq!(
+            load_visual_asset(&state, key).unwrap(),
+            Some(("image/svg+xml".into(), svg.as_bytes().to_vec()))
+        );
+        drop(state);
+        let reopened = AppState::new(&root).unwrap();
+        assert_eq!(
+            load_visual_asset(&reopened, key)
+                .unwrap()
+                .map(|(_, bytes)| bytes),
+            Some(svg.as_bytes().to_vec())
+        );
+        drop(reopened);
         let _ = std::fs::remove_dir_all(&root);
     }
 

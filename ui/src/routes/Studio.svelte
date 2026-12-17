@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { ipc, type Envelope } from "../lib/ipc";
   import { navigate } from "../lib/router.svelte";
-  import { sceneBackground, sceneCacheKey } from "../lib/backgrounds";
+  import { sceneBackground } from "../lib/backgrounds";
+  import { loadSceneAsset } from "../lib/sceneAsset";
   import { portraitFor } from "../lib/portraits";
   import { pauseSpeaking, resumeSpeaking, speak, stopSpeaking } from "../lib/tts";
   import { readMixerSettings, saveMixerSettings } from "../lib/audio/mixer";
@@ -21,6 +22,8 @@
   let speechPitch = $state(savedMix.pitch);
   let speechVolume = $state(savedMix.volume);
   let busy = $state(false);
+  let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+  let saveQueue: Promise<void> = Promise.resolve();
   let undoText = $state<string | null>(null);
   let manuscriptEditor = $state<HTMLTextAreaElement | undefined>(undefined);
   let projectId = $state("");
@@ -36,20 +39,18 @@
 
   async function hydrateScene(id: string) {
     const seed = `${projectId}:${id}`;
-    const localImage = sceneBackground(seed);
-    backgroundUrl = localImage;
-    const key = sceneCacheKey(seed);
-    const cached = await ipc<{ mime: string; base64: string }>("visual.asset.get", { key });
-    if (selected !== id) return;
-    if (cached.ok) {
-      backgroundUrl = `data:${cached.data.mime};base64,${cached.data.base64}`;
-      return;
-    }
-    const encodedSvg = localImage.slice(localImage.indexOf(",") + 1);
-    try {
-      const content = decodeURIComponent(encodedSvg);
-      await ipc("visual.asset.put", { key, mime: "image/svg+xml", content });
-    } catch { /* el fondo en memoria sigue disponible si falla la caché persistente */ }
+    backgroundUrl = sceneBackground(seed);
+    const image = await loadSceneAsset(seed, {
+      get: async (key) => {
+        const response = await ipc<{ mime: string; base64: string }>("visual.asset.get", { key });
+        return response.ok ? response.data : null;
+      },
+      put: async (key, mime, content) => {
+        const response = await ipc("visual.asset.put", { key, mime, content });
+        if (!response.ok) throw new Error(response.message);
+      },
+    });
+    if (selected === id) backgroundUrl = image;
   }
 
   function loadChapter(id: string) {
@@ -62,7 +63,45 @@
     manuscript = item.paragraphs.join("\n\n");
   }
 
-  function syncRun(next: Run) {
+  function queueCurrentSave(): Promise<boolean> {
+    if (!run || !chapter) return Promise.resolve(true);
+    const snapshot = {
+      projectId, chapterId: chapter.id, title: chapterTitle, goal,
+      paragraphs: manuscript.split(/\n\s*\n/u).map((part) => part.trim()).filter(Boolean),
+    };
+    let saved = false;
+    const task = saveQueue.then(async () => {
+      try {
+        const response: Envelope<{ run: Run }> = await ipc("studio.chapter.save", snapshot);
+        if (response.ok) { run = response.data.run; saved = true; }
+        else error = response.message;
+      } catch {
+        error = "No se pudo guardar; conserva esta vista e inténtalo de nuevo.";
+      }
+    });
+    saveQueue = task;
+    return task.then(() => saved);
+  }
+
+  async function flushAutosave(): Promise<boolean> {
+    if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = undefined; }
+    await saveQueue;
+    return queueCurrentSave();
+  }
+
+  function scheduleAutosave() {
+    if (autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => { autosaveTimer = undefined; void queueCurrentSave(); }, 700);
+  }
+
+  async function selectChapter(id: string) {
+    if (busy || id === selected) return;
+    if (!(await flushAutosave())) return;
+    undoText = null;
+    loadChapter(id);
+  }
+
+  async function syncRun(next: Run) {
     run = next;
     const active = next.chapters.find((item) => item.id === selected) ?? next.chapters[0];
     if (active) loadChapter(active.id);
@@ -79,18 +118,14 @@
   async function save() {
     if (!run || !chapter || busy) return;
     busy = true; error = ""; message = "";
-    const paragraphs = manuscript.split(/\n\s*\n/u).map((part) => part.trim()).filter(Boolean);
-    const response: Envelope<{ run: Run }> = await ipc("studio.chapter.save", {
-      projectId, chapterId: chapter.id, title: chapterTitle, goal, paragraphs,
-    });
-    if (response.ok) { syncRun(response.data.run); message = "Capítulo guardado localmente."; }
-    else error = response.message;
+    if (await flushAutosave()) message = "Capítulo guardado localmente.";
     busy = false;
   }
 
   async function generate() {
     if (!run || !chapter || busy) return;
     busy = true; error = "";
+    if (!(await flushAutosave())) { busy = false; return; }
     const paragraphs = manuscript.split(/\n\s*\n/u).map((part) => part.trim()).filter(Boolean);
     const response: Envelope<{ run: Run; text: string }> = await ipc("studio.chapter.draft", { projectId, chapterId: chapter.id, title: chapterTitle, goal, paragraphs });
     if (response.ok) { undoText = manuscript; syncRun(response.data.run); message = "Borrador generado sin conexión. Puedes deshacerlo."; }
@@ -101,6 +136,7 @@
   async function revise(operation: string) {
     if (!run || !chapter || busy) return;
     busy = true; error = "";
+    if (!(await flushAutosave())) { busy = false; return; }
     const paragraphs = manuscript.split(/\n\s*\n/u).map((part) => part.trim()).filter(Boolean);
     const start = manuscriptEditor?.selectionStart ?? 0;
     const end = manuscriptEditor?.selectionEnd ?? 0;
@@ -135,9 +171,10 @@
     if (!error) message = "Texto anterior restaurado y guardado.";
   }
 
-  async function exportManuscript(format: "md" | "html" | "epub") {
+  async function exportManuscript(format: "md" | "html" | "epub" | "docx" | "pdf") {
     if (!projectId || busy) return;
     busy = true; error = "";
+    if (!(await flushAutosave())) { busy = false; return; }
     const response: Envelope<{ filename: string; mime: string; base64: string }> = await ipc("studio.export", { projectId, format });
     if (response.ok) {
       try {
@@ -156,7 +193,14 @@
     busy = false;
   }
 
-  onMount(() => { void load(); return () => stopSpeaking(); });
+  onMount(() => {
+    void load();
+    return () => {
+      if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = undefined; }
+      void flushAutosave();
+      stopSpeaking();
+    };
+  });
 </script>
 
 <svelte:head><title>Estudio · LoreVinci</title></svelte:head>
@@ -182,14 +226,14 @@
         <h3>Esquema</h3>
         <ol class="outline">{#each run.outline as beat}<li class:done={beat.done}>{beat.text}</li>{/each}</ol>
         <h3>Capítulos</h3>
-        <nav>{#each run.chapters as item (item.id)}<button class:active={selected === item.id} type="button" onclick={() => { undoText = null; loadChapter(item.id); }}>{item.title}<small>{item.status} · {item.paragraphs.join(" ").trim().split(/\s+/u).filter(Boolean).length} palabras</small></button>{/each}</nav>
+        <nav>{#each run.chapters as item (item.id)}<button class:active={selected === item.id} type="button" onclick={() => { void selectChapter(item.id); }}>{item.title}<small>{item.status} · {item.paragraphs.join(" ").trim().split(/\s+/u).filter(Boolean).length} palabras</small></button>{/each}</nav>
       </aside>
       <article>
         {#if chapter}
-          <label for="chapter-title">Título del capítulo</label><input id="chapter-title" bind:value={chapterTitle} maxlength="160" />
-          <label for="chapter-goal">Objetivo narrativo</label><textarea id="chapter-goal" bind:value={goal} rows="2" maxlength="1000"></textarea>
+          <label for="chapter-title">Título del capítulo</label><input id="chapter-title" bind:value={chapterTitle} oninput={scheduleAutosave} maxlength="160" />
+          <label for="chapter-goal">Objetivo narrativo</label><textarea id="chapter-goal" bind:value={goal} oninput={scheduleAutosave} rows="2" maxlength="1000"></textarea>
           <div class="editor-heading"><label for="manuscript">Manuscrito</label><span>{words} palabras · meta {chapter.target}</span></div>
-          <textarea id="manuscript" class="manuscript" bind:this={manuscriptEditor} bind:value={manuscript} spellcheck="true" placeholder="Escribe aquí. Separa los párrafos con una línea en blanco." aria-describedby="editor-help"></textarea>
+          <textarea id="manuscript" class="manuscript" bind:this={manuscriptEditor} bind:value={manuscript} oninput={scheduleAutosave} spellcheck="true" placeholder="Escribe aquí. Separa los párrafos con una línea en blanco." aria-describedby="editor-help"></textarea>
           <p id="editor-help" class="help">Las separaciones en blanco se conservan como párrafos. No se envía texto a ningún servicio.</p>
           <div class="actions">
             <button type="button" class="primary" onclick={save} disabled={busy}>{busy ? "Procesando…" : "Guardar capítulo"}</button>
@@ -205,7 +249,9 @@
             <button type="button" onclick={() => { stopSpeaking(); message = "Lectura detenida."; }}>Detener voz</button>
             <button type="button" onclick={() => exportManuscript("md")} disabled={busy}>Exportar Markdown</button>
             <button type="button" onclick={() => exportManuscript("epub")} disabled={busy}>Exportar EPUB</button>
-            <button type="button" onclick={() => exportManuscript("html")} disabled={busy}>Exportar HTML / imprimir</button>
+            <button type="button" onclick={() => exportManuscript("docx")} disabled={busy}>Exportar DOCX</button>
+            <button type="button" onclick={() => exportManuscript("pdf")} disabled={busy}>Exportar PDF</button>
+            <button type="button" onclick={() => exportManuscript("html")} disabled={busy}>Exportar HTML</button>
           </div>
           <p class="help">Pulir, reducir, expandir y reescribir actúan sobre la selección si hay texto marcado; si no, sobre el capítulo. Son deterministas, se guardan localmente y Deshacer restaura la versión anterior.</p>
           <fieldset class="voice-mixer"><legend>Voz del sistema (opcional)</legend>
