@@ -55,3 +55,8 @@ pifia-3 ab034a9176d4f595
 pifia-4 dfcb9dfb6206e61c
 pifia-5 cdaf574e750ca60b
 pifia-6 4e14162a39ee594f
+pifia-7 bb6d1ca943dc123e
+pifia-8 c3b12539e76158af
+pifia-9 37b71e972c31c86e
+pifia-10 49ec2c73494178d8
+pifia-11 883c98894cac60f0
