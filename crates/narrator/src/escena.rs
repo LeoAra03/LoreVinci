@@ -310,19 +310,30 @@ pub fn componer(run: &mut Run, accion: &str, banda: &str, rng: &mut Rng) -> Vec<
     push(&mut frases, &mut buffer, &mut usadas, Tipo::Gancho, rng);
 
     // Reparación anti-reciclado (Anexo H): la escena medida contra el
-    // buffer de las escenas previas debe bajar del 4 %. Si no, se
-    // sustituyen las frases con más trigramas repetidos por candidatas
-    // nuevas (la métrica decide), de cualquier tipo.
+    // buffer de las escenas previas debe bajar del 4 %. Se mide sobre el
+    // texto final (orden de beats, el mismo que verá el test) y se sustituye
+    // la frase cuyo quitar más reciclado ahorra, por candidatas nuevas.
+    let medir_final = |frases: &[(Tipo, String)]| -> f64 {
+        let texto_final = agrupar(frases.to_vec(), beats_objetivo)
+            .iter()
+            .map(|b| b.texto.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        antirep::reciclado(&texto_final, &buffer_base)
+    };
     for _ in 0..12 {
-        if antirep::reciclado(&texto(&frases), &buffer_base) <= antirep::TECHO_TRIGRAMAS {
+        let base = medir_final(&frases);
+        if base <= antirep::TECHO_TRIGRAMAS {
             break;
         }
         let mut peor: Option<usize> = None;
-        let mut peor_puntaje = 0.0f64;
-        for (i, (_, f)) in frases.iter().enumerate() {
-            let p = antirep::reciclado(f, &buffer_base) * banks::palabras(f) as f64;
-            if p > peor_puntaje {
-                peor_puntaje = p;
+        let mut mejor_ganancia = 0.0f64;
+        for i in 0..frases.len() {
+            let mut sin = frases.clone();
+            sin.remove(i);
+            let ganancia = base - medir_final(&sin);
+            if ganancia > mejor_ganancia {
+                mejor_ganancia = ganancia;
                 peor = Some(i);
             }
         }
