@@ -62,8 +62,8 @@ pub fn mapa_svg(lugares: &[Lugar], titulo: &str) -> String {
     s.push_str(&format!("<title>{}</title>", crate::escape(titulo)));
     s.push_str(r##"<rect width="640" height="360" fill="#101820"/>"##);
     for l in lugares {
-        let cx = 32 + (l.x as f64 / 100.0) * 576.0;
-        let cy = 32 + (l.y as f64 / 100.0) * 296.0;
+        let cx = 32.0 + (l.x as f64 / 100.0) * 576.0;
+        let cy = 32.0 + (l.y as f64 / 100.0) * 296.0;
         s.push_str(&format!(
             r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="7" fill="#e0b25c" stroke="#101820" stroke-width="2"/>"##
         ));
