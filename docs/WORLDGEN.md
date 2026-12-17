@@ -25,4 +25,4 @@ La entrada libre usa una plantilla local como fuente de repertorio semántico, p
 - Corpus externo atribuible y caché persistida en SQLite; el corpus léxico actual es authored in-repo y no sustituye investigación factual.
 - La UI ya ofrece fijar, rerollear, editar y descartar antes de sellar, agrupado por tipo de pieza; falta presentar el pipeline como siete fases explícitas y persistir borradores abiertos entre reinicios (hoy residen en memoria hasta sellar).
 - Pruebas de coherencia geográfica/histórica más amplias, retratos SVG y seis composiciones de novela visual.
-- Compilación cruzada de Rust todavía debe validarse en CI para Linux, macOS y Windows.
+- La validación cruzada ya pasó en CI del commit `351de0c`: `cargo check --workspace --all-targets` en Linux, macOS y Windows; `cargo test --workspace --all-targets`, soak y build estático musl en Linux. No se ejecutó Rust localmente en este entorno.
