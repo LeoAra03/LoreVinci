@@ -69,11 +69,11 @@ Estado actual tras la primera sesión (§19 del encargo):
 | `crates/engine` | Migra de `lv-engine` con paridad (tests `parity.rs` y `engine.rs`) |
 | `crates/cli` | Migra del binario `lv` 3.0 (serve, gift, doctor, setup, uninstall, import, export, version) |
 | `crates/app` | Shell Tauri 2: ventana, menú nativo y comandos IPC del Anexo E sobre `store` (F1c) |
-| `crates/store` | F1c: SQLite (`rusqlite` bundled, FTS5), migraciones del Anexo A, documento atómico, copias con rotación de cinco, export/import con verificación SHA-256 |
+| `crates/store` | SQLite (`rusqlite` bundled, FTS5), documento atómico, copias con rotación de cinco, export/import SHA-256 y migración 0002 para caché de imágenes local con límites de tipo/tamaño y rotación. |
 | `crates/worldgen` | F4 reforzada: tópicos libres, borrador editable, fijar/desfijar, reroll, edición, descarte con mínimos y sellado; UI agrupada por piezas; pruebas multi-semilla del compilador y jugabilidad. Cierre F4 condicionado al resto del DoD y validación local Rust. |
 | `crates/narrator` | F3: gramática, bancos, voces, medidor, anti-repetición y 60 hashes de escenas doradas; sus puertas Rust deben validarse en CI antes de considerar F3 cerrado |
-| `crates/export` | esqueleto; EPUB estructural, DOCX/PDF y pruebas de exportación siguen pendientes, por lo que F5 no está cerrada |
-| `ui/` | Sistema de diseño F1b; avance F5: editor por capítulo, borrador/revisión deterministas con deshacer y guardado IPC. F5 sigue abierta hasta portar/testear exportaciones editoriales (incl. EPUB). Avance F6: atmósfera SVG local por semilla, paletas, retratos vectoriales y voz del sistema opcional. Caché visual acotada en WebView localStorage, no SQLite assets; falta cerrar su DoD completo. |
+| `crates/export` | Markdown, HTML imprimible y EPUB 3 ZIP offline con `mimetype` primero/sin comprimir, OPF/nav/XHTML y pruebas de cabeceras, CRC y entradas; DOCX/PDF dedicados pendientes, así que F5 sigue abierta. |
+| `ui/` | F5: editor por capítulo, revisiones deterministas por selección o capítulo, deshacer y exportación MD/HTML/EPUB. F6: fondo y retrato vectorial local por semilla, paletas y voz del sistema opcional con mezcla local ajustable; caché WebView + SQLite (máx. 64 recursos). No se declara cerrada F5 (faltan DOCX/PDF dedicados) ni el DoD total de F6. |
 | `crates/core` | Eliminado en F2: su capa de juego vive en `lv-engine::game` y `presets`/`prose` en `worldgen`/`narrator` |
 
 Pendiente de consolidación, en este orden:

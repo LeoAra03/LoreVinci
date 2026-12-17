@@ -25,7 +25,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../../../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../../../migrations/0001_init.sql")),
+    (2, include_str!("../../../migrations/0002_assets.sql")),
+];
 const MAX_SNAPSHOTS: usize = 5;
 
 #[derive(Debug)]
@@ -199,9 +202,7 @@ impl Store {
         fs::create_dir_all(root.join("exports"))?;
         let conn = Connection::open(root.join("lorevinci.sqlite3"))?;
         // Pragmas del Anexo A, en la capa de conexión (ver migrations/0001).
-        let _ = conn.query_row("PRAGMA journal_mode = 'WAL'", [], |r| {
-            r.get::<_, String>(0)
-        })?;
+        let _ = conn.query_row("PRAGMA journal_mode = 'WAL'", [], |r| r.get::<_, String>(0))?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let store = Store {
@@ -242,14 +243,23 @@ impl Store {
 
     pub fn schema_version(&self) -> Result<i64, StoreError> {
         let conn = self.lock()?;
-        Ok(conn.query_row("SELECT COALESCE(MAX(version), 0) FROM meta_schema", [], |r| {
-            r.get(0)
-        })?)
+        Ok(conn.query_row(
+            "SELECT COALESCE(MAX(version), 0) FROM meta_schema",
+            [],
+            |r| r.get(0),
+        )?)
     }
 
-    pub fn create_project(&self, title: &str, kind: &str, seed: &str) -> Result<ProjectSummary, StoreError> {
+    pub fn create_project(
+        &self,
+        title: &str,
+        kind: &str,
+        seed: &str,
+    ) -> Result<ProjectSummary, StoreError> {
         if title.trim().is_empty() {
-            return Err(StoreError::Conflict("el título no puede estar vacío".into()));
+            return Err(StoreError::Conflict(
+                "el título no puede estar vacío".into(),
+            ));
         }
         if kind != "fic" && kind != "rol" {
             return Err(StoreError::Conflict("el tipo debe ser fic o rol".into()));
@@ -294,9 +304,7 @@ impl Store {
         let conn = self.lock()?;
         let row = conn
             .query_row(
-                &format!(
-                    "SELECT {PROJECT_COLS} FROM project WHERE id = ?1 AND deleted_at IS NULL"
-                ),
+                &format!("SELECT {PROJECT_COLS} FROM project WHERE id = ?1 AND deleted_at IS NULL"),
                 params![id],
                 row_to_project,
             )
@@ -306,7 +314,9 @@ impl Store {
 
     pub fn rename_project(&self, id: &str, title: &str) -> Result<ProjectSummary, StoreError> {
         if title.trim().is_empty() {
-            return Err(StoreError::Conflict("el título no puede estar vacío".into()));
+            return Err(StoreError::Conflict(
+                "el título no puede estar vacío".into(),
+            ));
         }
         self.get_project(id)?;
         let conn = self.lock()?;
@@ -501,12 +511,56 @@ impl Store {
         Ok(created)
     }
 
+    /// Persiste un recurso derivado exclusivamente en el almacén local.
+    pub fn put_asset(&self, key: &str, mime: &str, payload: &[u8]) -> Result<(), StoreError> {
+        if key.trim().is_empty() || key.len() > 240 {
+            return Err(StoreError::Conflict("clave de caché inválida".into()));
+        }
+        if !matches!(
+            mime,
+            "image/svg+xml" | "image/png" | "image/jpeg" | "image/webp"
+        ) {
+            return Err(StoreError::Conflict("tipo de recurso no permitido".into()));
+        }
+        if payload.is_empty() || payload.len() > 1024 * 1024 {
+            return Err(StoreError::Conflict(
+                "el recurso debe medir como máximo 1 MiB".into(),
+            ));
+        }
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO asset_cache(cache_key,mime,payload) VALUES (?1,?2,?3) \
+             ON CONFLICT(cache_key) DO UPDATE SET mime=excluded.mime,payload=excluded.payload,created_at=strftime('%Y-%m-%d %H:%M:%f','now')",
+            params![key, mime, payload],
+        )?;
+        // La caché no puede crecer sin límite; conserva los 64 recursos recientes.
+        conn.execute(
+            "DELETE FROM asset_cache WHERE cache_key IN (SELECT cache_key FROM asset_cache ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET 64)",
+            [],
+        )?;
+        Ok(())
+    }
+
+    /// Lee una copia de un recurso local; ausencia no es un error.
+    pub fn get_asset(&self, key: &str) -> Result<Option<(String, Vec<u8>)>, StoreError> {
+        let conn = self.lock()?;
+        Ok(conn
+            .query_row(
+                "SELECT mime,payload FROM asset_cache WHERE cache_key=?1",
+                params![key],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?)
+    }
+
     pub fn get_setting(&self, key: &str) -> Result<Option<String>, StoreError> {
         let conn = self.lock()?;
         let row = conn
-            .query_row("SELECT value FROM setting WHERE key = ?1", params![key], |r| {
-                r.get::<_, String>(0)
-            })
+            .query_row(
+                "SELECT value FROM setting WHERE key = ?1",
+                params![key],
+                |r| r.get::<_, String>(0),
+            )
             .optional()?;
         Ok(row)
     }

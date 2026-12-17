@@ -53,9 +53,13 @@ fn main() {
             commands::world_draft_discard,
             commands::world_seal,
             commands::studio_get,
+            commands::studio_export,
             commands::studio_chapter_save,
             commands::studio_chapter_draft,
             commands::studio_chapter_revise,
+            commands::studio_chapter_revise_selection,
+            commands::visual_asset_get,
+            commands::visual_asset_put,
             commands::setting_get,
             commands::setting_set
         ])

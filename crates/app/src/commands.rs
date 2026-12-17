@@ -310,6 +310,56 @@ pub fn studio_get(state: State<'_, AppState>, project_id: String) -> Value {
     }
 }
 
+fn base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let a = u32::from(chunk[0]);
+        let b = chunk.get(1).copied().map(u32::from).unwrap_or(0);
+        let c = chunk.get(2).copied().map(u32::from).unwrap_or(0);
+        let value = (a << 16) | (b << 8) | c;
+        output.push(TABLE[((value >> 18) & 63) as usize] as char);
+        output.push(TABLE[((value >> 12) & 63) as usize] as char);
+        output.push(if chunk.len() > 1 {
+            TABLE[((value >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        output.push(if chunk.len() > 2 {
+            TABLE[(value & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    output
+}
+
+#[tauri::command]
+pub fn studio_export(state: State<'_, AppState>, project_id: String, format: String) -> Value {
+    let run = match studio_run(&state, &project_id) {
+        Ok(run) => run,
+        Err(error) => return error,
+    };
+    if run.mode != Mode::Write {
+        return err(
+            "no_es_estudio",
+            "la exportación editorial requiere una obra de Estudio",
+            true,
+        );
+    }
+    match export::bytes(&run, &format) {
+        Ok((filename, bytes)) => {
+            let mime = match format.as_str() {
+                "epub" => "application/epub+zip",
+                "html" => "text/html;charset=utf-8",
+                _ => "text/markdown;charset=utf-8",
+            };
+            ok(json!({ "filename": filename, "mime": mime, "base64": base64(&bytes) }))
+        }
+        Err(error) => err("exportacion_invalida", &error.0, true),
+    }
+}
+
 #[tauri::command]
 pub fn studio_chapter_save(
     state: State<'_, AppState>,
@@ -359,20 +409,173 @@ pub fn studio_chapter_draft(
     state: State<'_, AppState>,
     project_id: String,
     chapter_id: String,
+    title: String,
+    goal: String,
+    paragraphs: Vec<String>,
 ) -> Value {
+    if title.trim().is_empty()
+        || title.chars().count() > 160
+        || goal.chars().count() > 1000
+        || paragraphs.len() > 2000
+        || paragraphs.iter().any(|p| p.chars().count() > 20_000)
+    {
+        return err(
+            "capitulo_invalido",
+            "revisa título, objetivo y longitud de párrafos",
+            true,
+        );
+    }
     let mut run = match studio_run(&state, &project_id) {
         Ok(run) => run,
         Err(error) => return error,
     };
-    let Some(text) = lv_engine::game::book::draft(&mut run, &chapter_id) else {
+    let chapter = match run
+        .chapters
+        .iter_mut()
+        .find(|chapter| chapter.id == chapter_id)
+    {
+        Some(chapter) => chapter,
+        None => return err("capitulo_no_encontrado", "el capítulo ya no existe", true),
+    };
+    chapter.title = title.trim().to_string();
+    chapter.goal = goal;
+    chapter.paragraphs = paragraphs;
+    let previous = chapter.paragraphs.clone();
+    let Some(_) = lv_engine::game::book::draft(&mut run, &chapter_id) else {
         return err(
             "capitulo_no_encontrado",
             "no se pudo preparar el borrador",
             true,
         );
     };
+    if let Some(chapter) = run
+        .chapters
+        .iter_mut()
+        .find(|chapter| chapter.id == chapter_id)
+    {
+        let mut continuation = std::mem::take(&mut chapter.paragraphs);
+        let mut combined = previous;
+        combined.append(&mut continuation);
+        chapter.paragraphs = combined;
+        chapter.status = "borrador".to_string();
+    }
+    run.touch();
+    let text = run
+        .chapters
+        .iter()
+        .find(|chapter| chapter.id == chapter_id)
+        .map(|chapter| chapter.paragraphs.join("\n\n"))
+        .unwrap_or_default();
     match save_studio_run(&state, &project_id, &run, "studio_chapter_draft") {
         Ok(_) => ok(json!({ "run": run, "text": text })),
+        Err(error) => error,
+    }
+}
+
+fn revise_selected_text(
+    run_id: &str,
+    chapter_id: &str,
+    operation: &str,
+    text: &str,
+    selected: &str,
+    occurrence: usize,
+) -> Result<String, String> {
+    if selected.is_empty() {
+        return Err("selecciona texto antes de revisar".into());
+    }
+    if !matches!(operation, "tighten" | "expand" | "reframe" | "polish") {
+        return Err("operación de revisión desconocida".into());
+    }
+    let (start, _) = text
+        .match_indices(selected)
+        .nth(occurrence)
+        .ok_or_else(|| {
+            "la selección cambió; conserva el texto y vuelve a seleccionar".to_string()
+        })?;
+    let end = start + selected.len();
+    let mut rng = lv_engine::game::rng::Rng::from_str(&format!(
+        "studio-selection:{run_id}:{chapter_id}:{operation}:{occurrence}:{selected}"
+    ));
+    let replacement = match operation {
+        "tighten" => lv_engine::game::prose::tighten(selected),
+        "expand" => lv_engine::game::prose::expand(selected, &mut rng),
+        "reframe" => lv_engine::game::prose::reframe(selected, &mut rng),
+        "polish" => {
+            lv_engine::game::prose::polish(&lv_engine::game::text::sentences(selected), &mut rng)
+        }
+        _ => return Err("operación de revisión desconocida".into()),
+    };
+    let mut revised = text.to_string();
+    revised.replace_range(start..end, &replacement);
+    Ok(revised)
+}
+
+#[tauri::command]
+pub fn studio_chapter_revise_selection(
+    state: State<'_, AppState>,
+    project_id: String,
+    chapter_id: String,
+    operation: String,
+    title: String,
+    goal: String,
+    paragraphs: Vec<String>,
+    selected: String,
+    occurrence: usize,
+) -> Value {
+    if title.trim().is_empty()
+        || title.chars().count() > 160
+        || goal.chars().count() > 1000
+        || paragraphs.len() > 2000
+        || paragraphs.iter().any(|p| p.chars().count() > 20_000)
+        || selected.chars().count() > 20_000
+    {
+        return err(
+            "capitulo_invalido",
+            "revisa selección, título, objetivo y párrafos",
+            true,
+        );
+    }
+    let mut run = match studio_run(&state, &project_id) {
+        Ok(run) => run,
+        Err(error) => return error,
+    };
+    let Some(chapter) = run
+        .chapters
+        .iter_mut()
+        .find(|chapter| chapter.id == chapter_id)
+    else {
+        return err("capitulo_no_encontrado", "el capítulo ya no existe", true);
+    };
+    chapter.title = title.trim().to_string();
+    chapter.goal = goal;
+    let original = paragraphs.join("\n\n");
+    let revised = match revise_selected_text(
+        &run.id,
+        &chapter_id,
+        &operation,
+        &original,
+        &selected,
+        occurrence,
+    ) {
+        Ok(text) => text,
+        Err(message) => return err("seleccion_invalida", &message, true),
+    };
+    if let Some(chapter) = run
+        .chapters
+        .iter_mut()
+        .find(|chapter| chapter.id == chapter_id)
+    {
+        chapter.paragraphs = revised
+            .split("\n\n")
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect();
+        chapter.status = format!("revisado:{operation}:selection");
+    }
+    run.touch();
+    match save_studio_run(&state, &project_id, &run, "studio_selection_revise") {
+        Ok(_) => ok(json!({ "run": run, "text": revised })),
         Err(error) => error,
     }
 }
@@ -383,7 +586,22 @@ pub fn studio_chapter_revise(
     project_id: String,
     chapter_id: String,
     operation: String,
+    title: String,
+    goal: String,
+    paragraphs: Vec<String>,
 ) -> Value {
+    if title.trim().is_empty()
+        || title.chars().count() > 160
+        || goal.chars().count() > 1000
+        || paragraphs.len() > 2000
+        || paragraphs.iter().any(|p| p.chars().count() > 20_000)
+    {
+        return err(
+            "capitulo_invalido",
+            "revisa título, objetivo y longitud de párrafos",
+            true,
+        );
+    }
     if !matches!(
         operation.as_str(),
         "tighten" | "expand" | "reframe" | "polish"
@@ -398,6 +616,16 @@ pub fn studio_chapter_revise(
         Ok(run) => run,
         Err(error) => return error,
     };
+    let Some(chapter) = run
+        .chapters
+        .iter_mut()
+        .find(|chapter| chapter.id == chapter_id)
+    else {
+        return err("capitulo_no_encontrado", "el capítulo ya no existe", true);
+    };
+    chapter.title = title.trim().to_string();
+    chapter.goal = goal;
+    chapter.paragraphs = paragraphs;
     let Some(text) = lv_engine::game::book::revise(&mut run, &chapter_id, &operation) else {
         return err(
             "capitulo_vacio",
@@ -878,6 +1106,51 @@ pub fn world_seal(
 }
 
 #[tauri::command]
+pub fn visual_asset_get(state: State<'_, AppState>, key: String) -> Value {
+    if key.trim().is_empty() || key.len() > 240 {
+        return err(
+            "clave_asset_invalida",
+            "la clave de caché es inválida",
+            true,
+        );
+    }
+    match state.store.get_asset(&key) {
+        Ok(Some((mime, payload))) => ok(json!({ "mime": mime, "base64": base64(&payload) })),
+        Ok(None) => err("asset_no_encontrado", "recurso ausente de caché", true),
+        Err(error) => err_from(&error),
+    }
+}
+
+#[tauri::command]
+pub fn visual_asset_put(
+    state: State<'_, AppState>,
+    key: String,
+    mime: String,
+    content: String,
+) -> Value {
+    if mime != "image/svg+xml" || content.len() > 1024 * 1024 {
+        return err(
+            "asset_invalido",
+            "solo se permiten SVG locales de hasta 1 MiB",
+            true,
+        );
+    }
+    let normalized = content.to_ascii_lowercase();
+    if !normalized.contains("<svg")
+        || normalized.contains("<script")
+        || normalized.contains("<foreignobject")
+        || normalized.contains("javascript:")
+        || normalized.contains("onload=")
+    {
+        return err("asset_invalido", "el SVG no pasó la validación local", true);
+    }
+    match state.store.put_asset(&key, &mime, content.as_bytes()) {
+        Ok(()) => ok(json!({})),
+        Err(error) => err_from(&error),
+    }
+}
+
+#[tauri::command]
 pub fn setting_get(state: State<'_, AppState>, key: String) -> Value {
     match state.store.get_setting(&key) {
         Ok(value) => ok(json!({ "value": value })),
@@ -936,6 +1209,27 @@ mod tests {
         assert_eq!(serde_json::to_value(&run2).unwrap(), doc);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn base64_serializa_archivos_de_manera_estandar() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+    }
+
+    #[test]
+    fn revisar_seleccion_es_determinista_y_conserva_los_lados() {
+        let source = "Inicio intacto. Marca elegida. Final intacto.";
+        let first =
+            revise_selected_text("run", "c1", "tighten", source, "Marca elegida.", 0).unwrap();
+        let second =
+            revise_selected_text("run", "c1", "tighten", source, "Marca elegida.", 0).unwrap();
+        assert_eq!(first, second);
+        assert!(first.starts_with("Inicio intacto. "));
+        assert!(first.ends_with(" Final intacto."));
+        assert!(revise_selected_text("run", "c1", "tighten", source, "ausente", 0).is_err());
     }
 
     #[test]

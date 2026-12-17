@@ -2,9 +2,13 @@ import { paletteFor } from "./palette";
 
 const PREFIX = "lorevinci.scene.background.v1:";
 
+export function sceneCacheKey(seed: string): string {
+  return `${PREFIX}${seed}`;
+}
+
 /** Fondo SVG generado sin red y estable para la misma semilla de escena. */
 export function sceneBackground(seed: string): string {
-  const key = `${PREFIX}${seed}`;
+  const key = sceneCacheKey(seed);
   if (typeof localStorage !== "undefined") {
     try {
       const cached = localStorage.getItem(key);

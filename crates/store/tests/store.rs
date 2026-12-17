@@ -23,11 +23,53 @@ fn temp_root(tag: &str) -> PathBuf {
 fn migracion_y_esquema() {
     let root = temp_root("migracion");
     let store = Store::open(&root).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 1);
+    assert_eq!(store.schema_version().unwrap(), 2);
     drop(store);
     // Reapertura: no reaplica migraciones.
     let store = Store::open(&root).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 1);
+    assert_eq!(store.schema_version().unwrap(), 2);
+    drop(store);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn cache_de_assets_persiste_y_valida_mimetype() {
+    let root = temp_root("assets");
+    let store = Store::open(&root).unwrap();
+    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>";
+    store
+        .put_asset("scene:seed-1", "image/svg+xml", svg)
+        .unwrap();
+    assert_eq!(
+        store.get_asset("scene:seed-1").unwrap(),
+        Some(("image/svg+xml".into(), svg.to_vec()))
+    );
+    assert!(store.put_asset("bad", "text/html", b"<script>").is_err());
+    assert!(store.put_asset("", "image/svg+xml", svg).is_err());
+    drop(store);
+    let reopened = Store::open(&root).unwrap();
+    assert_eq!(
+        reopened
+            .get_asset("scene:seed-1")
+            .unwrap()
+            .map(|(_, data)| data),
+        Some(svg.to_vec())
+    );
+    drop(reopened);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn cache_de_assets_se_acota_a_64_recursos() {
+    let root = temp_root("assets-limite");
+    let store = Store::open(&root).unwrap();
+    for index in 0..65 {
+        let key = format!("img-{index:02}");
+        store.put_asset(&key, "image/svg+xml", b"<svg/>").unwrap();
+    }
+    assert!(store.get_asset("img-00").unwrap().is_none());
+    assert!(store.get_asset("img-64").unwrap().is_some());
+    drop(store);
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -36,16 +78,23 @@ fn ciclo_de_proyecto() {
     let root = temp_root("ciclo");
     let store = Store::open(&root).unwrap();
 
-    let obra = store.create_project("El Circo del Sur", "rol", "circo-1").unwrap();
+    let obra = store
+        .create_project("El Circo del Sur", "rol", "circo-1")
+        .unwrap();
     assert_eq!(obra.kind, "rol");
     assert_eq!(obra.status, "draft");
     assert_eq!(obra.target_pages, 90);
     assert_eq!(obra.words_per_page, 250);
 
     assert_eq!(store.list_projects().unwrap().len(), 1);
-    let renombrado = store.rename_project(&obra.id, "El Circo del Norte").unwrap();
+    let renombrado = store
+        .rename_project(&obra.id, "El Circo del Norte")
+        .unwrap();
     assert_eq!(renombrado.title, "El Circo del Norte");
-    assert_eq!(store.get_project(&obra.id).unwrap().title, "El Circo del Norte");
+    assert_eq!(
+        store.get_project(&obra.id).unwrap().title,
+        "El Circo del Norte"
+    );
 
     store.delete_project(&obra.id).unwrap();
     assert!(store.list_projects().unwrap().is_empty());

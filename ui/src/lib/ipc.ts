@@ -57,9 +57,13 @@ const COMMANDS: Record<string, string> = {
   "world.draft.discard": "world_draft_discard",
   "world.seal": "world_seal",
   "studio.get": "studio_get",
+  "studio.export": "studio_export",
   "studio.chapter.save": "studio_chapter_save",
   "studio.chapter.draft": "studio_chapter_draft",
   "studio.chapter.revise": "studio_chapter_revise",
+  "studio.chapter.reviseSelection": "studio_chapter_revise_selection",
+  "visual.asset.get": "visual_asset_get",
+  "visual.asset.put": "visual_asset_put",
   "setting.get": "setting_get",
   "setting.set": "setting_set",
 };
