@@ -37,7 +37,7 @@ export function sceneBackground(seed: string): string {
   const escaped = seed.replace(/[&<>"']/gu, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;",
   })[char] ?? "");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" data-composition="${compositionIndex + 1}"><defs><linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${palette.background}"/><stop offset="1" stop-color="${palette.accent}" stop-opacity=".58"/></linearGradient><radialGradient id="haze"><stop stop-color="${palette.ink}" stop-opacity=".22"/><stop offset="1" stop-color="${palette.background}" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="700" fill="url(#sky)"/><ellipse cx="900" cy="230" rx="430" ry="310" fill="url(#haze)"/>${composition(palette.accent, palette.ink, palette.background)}<title>${escaped}</title></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" data-composition="${compositionIndex + 1}"><rect width="1200" height="700" fill="${palette.background}"/>${composition(palette.accent, palette.ink, palette.background)}<title>${escaped}</title></svg>`;
   const result = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   if (typeof localStorage !== "undefined") {
     try {

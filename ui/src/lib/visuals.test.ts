@@ -19,6 +19,21 @@ describe("visuales locales por semilla", () => {
   it("crea imágenes distintas al cambiar la semilla", () => {
     expect(sceneBackground("seed-a")).not.toBe(sceneBackground("seed-b"));
   });
+  it("limita el arte a los tokens de marca y no usa gradientes", () => {
+    const allowed = new Set([
+      "#1b1022", "#251733", "#2f1e40", "#4a2f63", "#f4ecf9", "#cbb9dc",
+      "#f0b429", "#241530", "#ffd166", "#74c47c", "#e8b84a", "#e35d6a",
+    ]);
+    for (let index = 0; index < 64; index += 1) {
+      const seed = `palette-${index}`;
+      const palette = paletteFor(seed);
+      expect([palette.background, palette.ink, palette.accent].every((color) => allowed.has(color))).toBe(true);
+      expect(palette.accent).not.toBe("#f0b429");
+      const svg = decodeURIComponent(sceneBackground(seed).split(",", 2)[1] ?? "");
+      expect(svg).not.toMatch(/gradient/iu);
+      expect(svg).not.toContain("#f0b429");
+    }
+  });
   it("cubre seis composiciones estables sin llamadas externas", () => {
     const scenes = new Set<string>();
     for (let index = 0; index < 64; index += 1) {

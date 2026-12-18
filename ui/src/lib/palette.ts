@@ -1,10 +1,12 @@
 export interface ScenePalette { background: string; ink: string; accent: string; mood: string }
 
+// Escenas ilustradas en los tokens Circo oscuro aprobados. El ámbar no se usa
+// como color decorativo: queda reservado para acciones y estados interactivos.
 const PALETTES: ScenePalette[] = [
-  { background: "#192127", ink: "#f0eadc", accent: "#d9a441", mood: "bruma" },
-  { background: "#202018", ink: "#f3ead2", accent: "#b85d47", mood: "ocaso" },
-  { background: "#171f2a", ink: "#e5edf3", accent: "#75a8b5", mood: "noche" },
-  { background: "#211b27", ink: "#f2e6ed", accent: "#bb87a5", mood: "umbral" },
+  { background: "#1b1022", ink: "#251733", accent: "#cbb9dc", mood: "bruma" },
+  { background: "#251733", ink: "#2f1e40", accent: "#4a2f63", mood: "ocaso" },
+  { background: "#1b1022", ink: "#2f1e40", accent: "#cbb9dc", mood: "noche" },
+  { background: "#251733", ink: "#1b1022", accent: "#4a2f63", mood: "umbral" },
 ];
 
 function hash(seed: string): number {
