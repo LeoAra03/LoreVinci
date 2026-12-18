@@ -22,6 +22,7 @@
   let speechPitch = $state(savedMix.pitch);
   let speechVolume = $state(savedMix.volume);
   let busy = $state(false);
+  let loading = $state(true);
   let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
   let saveQueue: Promise<void> = Promise.resolve();
   let undoText = $state<string | null>(null);
@@ -108,11 +109,25 @@
   }
 
   async function load() {
-    projectId = localStorage.getItem("lorevinci.activeProject") ?? "";
-    if (!projectId) { error = "Abre una obra de tipo Estudio desde la Biblioteca para comenzar."; return; }
+    loading = true;
+    error = "";
+    try {
+      projectId = localStorage.getItem("lorevinci.activeProject") ?? "";
+    } catch {
+      projectId = "";
+      error = "El almacenamiento del navegador no está disponible. Abre la obra desde la Biblioteca.";
+      loading = false;
+      return;
+    }
+    if (!projectId) {
+      error = "Abre una obra de tipo Estudio desde la Biblioteca para comenzar.";
+      loading = false;
+      return;
+    }
     const response: Envelope<{ run: Run }> = await ipc("studio.get", { projectId });
     if (response.ok) { run = response.data.run; loadChapter(run.chapters[0]?.id ?? ""); }
     else error = response.message;
+    loading = false;
   }
 
   async function save() {
@@ -211,6 +226,7 @@
   <p class="prose">Esquema, capítulos y revisiones reversibles. Las sugerencias procedurales funcionan sin red; el guardado permanece en esta instalación.</p>
   {#if error}<p class="notice error" role="alert">{error}</p>{/if}
   {#if message}<p class="notice" role="status" aria-live="polite">{message}</p>{/if}
+  {#if loading}<p role="status" aria-live="polite">Abriendo la obra local…</p>{/if}
   {#if run}
     <h2>{run.title}</h2>
     <figure class="scene-card"><img src={backgroundUrl} alt="" aria-hidden="true" /><figcaption>Atmósfera local determinista · {selected}</figcaption></figure>

@@ -169,12 +169,31 @@ fn exportar_importar_con_verificacion() {
     // Un documento alterado sin actualizar la firma se rechaza.
     let mut paquete: serde_json::Value = serde_json::from_str(&text).unwrap();
     paquete["run"]["mundo"]["nombre"] = json!("Alterado");
+    let projects_before_invalid = store.list_projects().unwrap().len();
     let rechazado = store.import_project(&paquete.to_string());
     assert!(rechazado.is_err());
+    assert_eq!(
+        store.list_projects().unwrap().len(),
+        projects_before_invalid
+    );
     let error = rechazado.unwrap_err();
     assert_eq!(error.code(), "corrupt");
     assert!(!error.recoverable());
 
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn importacion_rechaza_archivos_sobredimensionados_sin_crear_obra() {
+    let root = temp_root("import-limit");
+    let store = Store::open(&root).unwrap();
+    store.create_project("Existente", "rol", "s-1").unwrap();
+    let before = store.list_projects().unwrap().len();
+    let oversized = " ".repeat(store::MAX_IMPORT_BYTES + 1);
+    let error = store.import_project(&oversized).unwrap_err();
+    assert_eq!(error.code(), "conflict");
+    assert_eq!(store.list_projects().unwrap().len(), before);
+    drop(store);
     let _ = fs::remove_dir_all(&root);
 }
 

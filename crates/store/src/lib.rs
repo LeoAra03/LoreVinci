@@ -30,6 +30,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (2, include_str!("../../../migrations/0002_assets.sql")),
 ];
 const MAX_SNAPSHOTS: usize = 5;
+pub const MAX_IMPORT_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -476,6 +477,12 @@ impl Store {
 
     /// Importa un paquete exportado; la firma debe coincidir (Q-158).
     pub fn import_project(&self, json_text: &str) -> Result<ProjectSummary, StoreError> {
+        if json_text.len() > MAX_IMPORT_BYTES {
+            return Err(StoreError::Conflict(format!(
+                "la copia de seguridad supera el límite de {} MiB",
+                MAX_IMPORT_BYTES / (1024 * 1024)
+            )));
+        }
         let package: Value = serde_json::from_str(json_text)
             .map_err(|e| StoreError::Corrupt(format!("el archivo no es JSON válido: {e}")))?;
         if package.get("format").and_then(Value::as_str) != Some("lorevinci-project") {
@@ -507,7 +514,11 @@ impl Store {
             .and_then(Value::as_str)
             .unwrap_or("importado");
         let created = self.create_project(title, kind, seed)?;
-        self.save_document(&created.id, &run, "importacion")?;
+        if let Err(error) = self.save_document(&created.id, &run, "importacion") {
+            // No dejes una entrada visible con un documento ausente; el JSON fuente sigue intacto.
+            let _ = self.delete_project(&created.id);
+            return Err(error);
+        }
         Ok(created)
     }
 

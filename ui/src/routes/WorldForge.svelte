@@ -107,6 +107,7 @@
     const response: Envelope<SealResult> = await ipc("world.seal", { draftId: draft.draft_id, player: "Tú" });
     if (response.ok) {
       sealed = response.data;
+      confirmDiscard = false;
       savedDrafts = savedDrafts.filter((entry) => entry.draft_id !== draft?.draft_id);
       try { localStorage.setItem("lorevinci.activeProject", response.data.project.id); } catch { /* La obra puede abrirse desde la Biblioteca. */ }
       if (response.data.warning) error = response.data.warning;
@@ -193,8 +194,8 @@
       <div class="phase-heading">
         <div><h3>Fase de revisión</h3><p>Las piezas fijadas no cambian al rerollear. Los descartes respetan los mínimos del mundo.</p></div>
         <div class="phase-actions">
-          {#if !sealed}
-            <button type="button" class="secondary" onclick={closeDraft} disabled={busy}>{confirmDiscard ? "Confirmar descarte" : "Descartar borrador"}</button>
+          {#if !sealed || error}
+            <button type="button" class="secondary" onclick={closeDraft} disabled={busy}>{confirmDiscard ? "Confirmar cierre" : sealed ? "Retirar borrador conservado" : "Descartar borrador"}</button>
             {#if confirmDiscard}<button type="button" class="secondary" onclick={() => confirmDiscard = false} disabled={busy}>Cancelar</button>{/if}
           {/if}
           <button type="button" onclick={sealWorld} disabled={busy || !!sealed}>{busy ? "Sellando…" : sealed ? "Mundo sellado" : "Sellar mundo y guardar"}</button>

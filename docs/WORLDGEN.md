@@ -23,7 +23,6 @@ La entrada libre usa una plantilla local como fuente de repertorio semántico, p
 ## Límites y cierre
 
 - No se incorpora corpus externo sin fuente y licencia aprobadas. El corpus léxico authored in-repo es repertorio ficcional, no investigación factual; el motor no accede a la red.
-- La UI presenta las siete etapas. Los borradores conservan entrada, semilla y operaciones en un diario SQLite versionado; al iniciar se reconstruyen determinísticamente. Hay prueba de edición tras reabrir el store. La ejecución del test Rust para esta nueva integración queda pendiente del próximo CI.
-- Se amplían invariantes de coordenadas, ríos, cronología, facciones y vínculos a 96 semillas de estrés, además de la matriz existente de 20 tópicos × 3 semillas. El test Rust debe validarse en CI; el recorrido manual de reinicio y reapertura continúa pendiente.
+- La UI presenta las siete etapas. Los borradores conservan entrada, semilla y operaciones en un diario SQLite versionado; al iniciar se reconstruyen determinísticamente. El test de restauración tras reabrir el store y la matriz de 96 semillas pasaron en CI `50216183023` (push) y `50216188511` (PR), commit `40dcbb6`.
 - La UI ofrece retratos vectoriales locales y seis composiciones SVG de fondo deterministas. Una verificación estética en la WebView nativa y tamaños de pantalla reales continúa siendo manual.
-- La validación cruzada anterior pasó en CI del commit `351de0c`; esta ampliación requiere su propio CI. No se ejecuta Rust localmente en este entorno.
+- Los recorridos manuales de reinicio, reapertura, sellado y comprobación visual continúan pendientes. No se ejecuta Rust localmente en este entorno; las validaciones Rust se realizan en GitHub Actions.

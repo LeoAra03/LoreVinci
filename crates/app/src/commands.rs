@@ -314,8 +314,41 @@ pub fn project_export(state: State<'_, AppState>, id: String) -> Value {
     }
 }
 
+fn validate_import_payload(text: &str) -> Result<(), String> {
+    if text.len() > store::MAX_IMPORT_BYTES {
+        return Err("la copia de seguridad supera el límite de 16 MiB".into());
+    }
+    let package: Value = serde_json::from_str(text)
+        .map_err(|error| format!("la copia de seguridad no es JSON válido: {error}"))?;
+    if package.get("format").and_then(Value::as_str) != Some("lorevinci-project") {
+        return Err("el archivo no es una copia de seguridad de LoreVinci".into());
+    }
+    let document = package
+        .get("run")
+        .cloned()
+        .ok_or_else(|| "la copia de seguridad no contiene una obra".to_string())?;
+    let run: Run = serde_json::from_value(document)
+        .map_err(|error| format!("la estructura de la obra no es válida: {error}"))?;
+    let declared_kind = package
+        .pointer("/project/kind")
+        .and_then(Value::as_str)
+        .unwrap_or("rol");
+    let actual_kind = if run.mode == Mode::Write {
+        "fic"
+    } else {
+        "rol"
+    };
+    if declared_kind != actual_kind {
+        return Err("el tipo de proyecto no coincide con la obra incluida".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn project_import(state: State<'_, AppState>, text: String) -> Value {
+    if let Err(message) = validate_import_payload(&text) {
+        return err("copia_invalida", &message, true);
+    }
     match state.store.import_project(&text) {
         Ok(p) => ok(json!({ "project": p })),
         Err(e) => err_from(&e),
@@ -1445,6 +1478,23 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn importacion_rechaza_estructura_y_tipo_de_obra_incongruentes() {
+        let run = build_run("Novela", "fic", None, "Autora", Some("una premisa")).unwrap();
+        let mut package = json!({
+            "format": "lorevinci-project",
+            "project": { "kind": "fic" },
+            "run": run,
+        });
+        assert!(validate_import_payload(&package.to_string()).is_ok());
+        package["project"]["kind"] = json!("rol");
+        assert!(validate_import_payload(&package.to_string()).is_err());
+        package["project"]["kind"] = json!("fic");
+        package["run"] = json!({ "id": "malformed" });
+        assert!(validate_import_payload(&package.to_string()).is_err());
+        assert!(validate_import_payload(&" ".repeat(store::MAX_IMPORT_BYTES + 1)).is_err());
     }
 
     #[test]
