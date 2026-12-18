@@ -52,7 +52,7 @@
   <div class="summary" role="status" aria-live="polite">
     <span class="indicator" class:busy aria-hidden="true"></span>
     <div><strong>{busy ? "Revisión en curso" : "Ejecución local"}</strong><p>El motor, la caché visual y las exportaciones funcionan en el dispositivo. No hay conexión a LLM.</p></div>
-    <button type="button" onclick={diagnose} disabled={busy}>{busy ? "Comprobando…" : "Volver a comprobar"}</button>
+    <button type="button" class="primary" onclick={diagnose} disabled={busy}>{busy ? "Comprobando…" : "Volver a comprobar"}</button>
   </div>
 
   <ul class="checks" aria-label="Comprobaciones locales">
@@ -70,7 +70,7 @@
 
 <style>
   section { width: min(100%, 900px); }
-  .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.78rem; font-weight: 700; }
+  .eyebrow { color: var(--text-soft); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; font-weight: 700; }
   h1, h2, p { overflow-wrap: anywhere; }
   h1 { margin-bottom: 0.35rem; font-family: var(--font-serif); }
   h2 { margin: 0; font-size: 1rem; }
@@ -79,7 +79,9 @@
   .summary p, .checks p, aside p { margin: 0.25rem 0 0; color: var(--text-soft); }
   .indicator, .status-mark { width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 18%, transparent); }
   .indicator.busy { background: var(--warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 18%, transparent); }
-  button { min-height: 42px; padding: 0.6rem 0.85rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text); background: var(--bg); font: inherit; cursor: pointer; }
+  button { min-height: 42px; padding: 0.6rem 0.85rem; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text); background: var(--surface); font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary { border-color: var(--accent); color: var(--accent-ink); background: var(--accent); font-weight: 700; }
+  button.primary:hover:not(:disabled) { border-color: var(--focus); background: var(--focus); }
   button:disabled { opacity: 0.65; cursor: wait; }
   .checks { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
   .checks li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.9rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-soft); }
@@ -87,7 +89,7 @@
   .checks li.failed .status-mark { background: var(--bad); }
   .state-label { color: var(--text-soft); font-size: 0.85rem; white-space: nowrap; }
   .timestamp { margin: 0.75rem 0 1.5rem; color: var(--text-soft); font-size: 0.85rem; }
-  aside { margin-top: 1.5rem; padding: 1rem; border-left: 3px solid var(--accent); background: var(--surface); }
+  aside { margin-top: 1.5rem; padding: 1rem; border-left: 2px solid var(--line); background: var(--surface); }
   @media (max-width: 620px) {
     .summary { grid-template-columns: auto minmax(0, 1fr); }
     .summary button { grid-column: 1 / -1; width: 100%; }
