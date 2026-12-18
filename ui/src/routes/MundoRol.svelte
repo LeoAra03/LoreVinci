@@ -55,7 +55,7 @@
     <div class="empty-state"><h1 id="world-title">MundoRol</h1><p>Abre una obra de rol para consultar su mundo y elenco.</p><button type="button" onclick={() => navigate("library")}>Abrir Biblioteca</button></div>
   {:else if run}
     <header class="world-hero" style={`--world-art: url("${background}")`}>
-      <div><p class="eyebrow">{run.world.genre || "Mundo compilado"}</p><h1 id="world-title">{run.world.title || run.title}</h1><p>{run.world.premise}</p><button type="button" onclick={() => navigate("play")}>Continuar a la partida</button></div>
+      <div class="hero-copy"><p class="eyebrow">{run.world.genre || "Mundo compilado"}</p><h1 id="world-title">{run.world.title || run.title}</h1><p>{run.world.premise}</p><button type="button" onclick={() => navigate("play")}>Continuar a la partida</button></div>
       <span class="turn-count">Turno {run.turn}</span>
     </header>
 
@@ -78,9 +78,9 @@
   section { width: min(100%, 1100px); }
   h1, h2, h3 { font-family: var(--font-serif); }
   h2 { margin: 1.5rem 0 0.7rem; }
-  .eyebrow { color: var(--accent); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-  .world-hero { min-height: 17rem; display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding: clamp(1.2rem, 4vw, 2.2rem); border: 1px solid var(--line); border-radius: var(--radius-lg); background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 94%, transparent), color-mix(in srgb, var(--bg) 48%, transparent)), var(--world-art); background-position: center; background-size: cover; }
-  .world-hero > div { max-width: 65ch; }
+  .eyebrow { color: var(--text-soft); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+  .world-hero { min-height: 17rem; display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding: clamp(1.2rem, 4vw, 2.2rem); border: 1px solid var(--line); border-radius: var(--radius-lg); background-image: var(--world-art); background-position: center; background-size: cover; }
+  .world-hero > .hero-copy { max-width: 65ch; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px); }
   .world-hero h1 { margin: 0.3rem 0; font-size: clamp(1.8rem, 5vw, 3rem); }
   .world-hero p:not(.eyebrow) { color: var(--text-soft); }
   .turn-count { flex: none; padding: 0.4rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius-full); font-variant-numeric: tabular-nums; }

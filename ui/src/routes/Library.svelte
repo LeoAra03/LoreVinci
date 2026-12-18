@@ -227,7 +227,7 @@
 <header class="page-heading">
   <div><p class="eyebrow">Archivo privado · solo en este equipo</p><h1>Biblioteca</h1>
     <p class="lead">Tus mundos y manuscritos, organizados para volver a ellos cuando quieras.</p></div>
-  <div class="heading-actions"><span class="local-badge"><span aria-hidden="true"></span>Sin conexión</span><button type="button" class="new-work" aria-expanded={createOpen} aria-controls="create-work-panel" onclick={() => createOpen = !createOpen}>{createOpen ? "Cerrar formulario" : "Nueva obra"}</button></div>
+  <div class="heading-actions"><span class="local-badge"><span aria-hidden="true"></span>Sin conexión</span><button type="button" class="new-work" class:primary={!createOpen} aria-expanded={createOpen} aria-controls="create-work-panel" onclick={() => createOpen = !createOpen}>{createOpen ? "Cerrar formulario" : "Nueva obra"}</button></div>
 </header>
 
 <p class="notice" role="status" aria-live="polite">{notice}</p>
@@ -346,7 +346,7 @@
             </p>
           {:else}
             <div class="actions">
-              <button type="button" class="primary" onclick={() => void abrir(project)}>
+              <button type="button" onclick={() => void abrir(project)}>
                 Abrir
               </button>
               <button

@@ -54,7 +54,7 @@
 <style>
   section { width: min(100%, 760px); }
   h1, h2 { font-family: var(--font-serif); }
-  .eyebrow { color: var(--accent); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .eyebrow { color: var(--text-soft); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
   .lead { color: var(--text-soft); }
   form, .success { display: grid; gap: 0.75rem; margin-top: 1.5rem; padding: clamp(1rem, 4vw, 1.5rem); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
   label { font-weight: 700; }

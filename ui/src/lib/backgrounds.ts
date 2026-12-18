@@ -1,6 +1,6 @@
 import { paletteFor } from "./palette";
 
-const PREFIX = "lorevinci.scene.background.v2:";
+const PREFIX = "lorevinci.scene.background.v3:";
 
 export function sceneCacheKey(seed: string): string {
   return `${PREFIX}${seed}`;

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { sceneBackground } from "./backgrounds";
+import { sceneBackground, sceneCacheKey } from "./backgrounds";
 import { paletteFor } from "./palette";
 import { portraitFor } from "./portraits";
 
 describe("visuales locales por semilla", () => {
+  it("usa una clave de caché nueva para no reusar fondos anteriores con gradientes", () => {
+    expect(sceneCacheKey("chapter")).toBe("lorevinci.scene.background.v3:chapter");
+  });
   it("conserva fondo y paleta para la misma semilla", () => {
     expect(sceneBackground("obra:capitulo-1")).toBe(sceneBackground("obra:capitulo-1"));
     expect(paletteFor("obra:capitulo-1")).toEqual(paletteFor("obra:capitulo-1"));

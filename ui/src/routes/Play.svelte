@@ -167,20 +167,20 @@
   .scene { position: relative; display: flex; align-items: end; min-height: min(62vh, 560px); overflow: hidden; padding: 0; isolation: isolate; background: var(--bg-soft); }
   .stage-art { position: absolute; z-index: 0; inset: 0; margin: 0; }
   .stage-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .stage-art::after { position: absolute; inset: 0; content: ""; background: linear-gradient(180deg, rgb(27 16 34 / .08) 15%, rgb(27 16 34 / .35) 48%, rgb(27 16 34 / .92) 100%); }
+  .stage-art::after { position: absolute; inset: 0; content: ""; background: color-mix(in srgb, var(--bg) 35%, transparent); }
   .stage-art figcaption { position: absolute; top: .8rem; left: .8rem; padding: .3rem .55rem; border: 1px solid rgb(244 236 249 / .32); border-radius: var(--radius-full); color: #f4ecf9; background: rgb(27 16 34 / .54); font-size: .74rem; backdrop-filter: blur(8px); }
   .scene-copy { position: relative; z-index: 1; width: min(90%, 760px); max-height: 64%; overflow: auto; margin: 0 0 1.1rem 1.1rem; padding: clamp(.9rem, 2.4vw, 1.35rem); border: 1px solid rgb(244 236 249 / .3); border-radius: var(--radius-md); color: var(--text); background: color-mix(in srgb, var(--bg) 84%, transparent); backdrop-filter: blur(10px); }
   .scene-kicker { display: block; margin-bottom: .55rem; color: var(--text-soft); font-size: .7rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
   .first-scene, .latest-turn { max-width: 66ch; margin: 0; font-family: var(--font-serif); font-size: clamp(1rem, 1.4vw, 1.2rem); line-height: 1.75; }
   .latest-turn p { margin: .35rem 0; }
-  .world-event { padding-left: 0.75rem; border-left: 2px solid var(--accent); color: var(--text-soft); font: 0.88rem var(--font-sans); }
+  .world-event { padding-left: 0.75rem; border-left: 2px solid var(--line); color: var(--text-soft); font: 0.88rem var(--font-sans); }
   .notices { color: var(--warn); font-size: .82rem; }
   .world-panel { display: flex; flex-direction: column; gap: .7rem; padding: .7rem !important; }
   .roll-card, .cast-panel, .canon-panel { padding: .85rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bg-soft) 70%, var(--surface)); }
   .roll-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
   .roll-heading h2, .cast-panel h2 { margin: 0; font-size: 1rem; }
   .roll-heading svg { width: 27px; height: 27px; color: var(--text-soft); }
-  .die-result { display: block; margin: .4rem 0 0; color: var(--accent); font: 500 clamp(2.2rem, 4vw, 3rem) var(--font-serif); font-variant-numeric: tabular-nums; }
+  .die-result { display: block; margin: .4rem 0 0; color: var(--text); font: 500 clamp(2.2rem, 4vw, 3rem) var(--font-serif); font-variant-numeric: tabular-nums; }
   .die-result.waiting { color: var(--text-soft); }
   .roll-detail { margin: 0; color: var(--text-soft); font-size: .78rem; }
   .cast-list { display: grid; gap: .4rem; max-height: 230px; overflow: auto; margin: .6rem 0 0; padding: 0; list-style: none; }

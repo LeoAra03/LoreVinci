@@ -288,7 +288,7 @@
   .saved-drafts li span { color: var(--text-soft); font-size: 0.85rem; overflow-wrap: anywhere; }
   .notice.warning { border-color: var(--warn); color: var(--text); }
   .compiled { border-top: 1px solid var(--line); padding-top: 1.5rem; }
-  .eyebrow { color: var(--accent); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
+  .eyebrow { color: var(--text-soft); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
   .seal-actions { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
   .saved { color: var(--ok); border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.65rem; white-space: nowrap; }
   figure { margin: 1.5rem 0; padding: 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }

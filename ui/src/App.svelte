@@ -155,7 +155,7 @@
   .rail-mark span {
     width: 18px;
     height: 18px;
-    border: 2px solid var(--accent);
+    border: 2px solid var(--text-soft);
     border-radius: 50%;
     box-shadow: inset 0 0 0 3px var(--bg-soft);
   }

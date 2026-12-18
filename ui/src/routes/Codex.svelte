@@ -103,7 +103,7 @@
   .profile-hero h3 { margin: .1rem 0; font-size: clamp(1.4rem, 2.5vw, 2rem); }
   .profile-hero p { margin: 0; color: #716678; }
   .profile .eyebrow { color: #716678; }
-  blockquote { margin: 1rem 0; padding-left: .9rem; border-left: 2px solid var(--accent); color: #493b4d; font: italic 1.05rem/1.65 var(--font-serif); }
+  blockquote { margin: 1rem 0; padding-left: .9rem; border-left: 2px solid #a98eb6; color: #493b4d; font: italic 1.05rem/1.65 var(--font-serif); }
   .profile-section { margin-top: 1.2rem; }
   .profile-section h4 { margin: 0 0 .5rem; font-family: var(--font-sans); font-size: .82rem; }
   .traits { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; margin: 0; }
