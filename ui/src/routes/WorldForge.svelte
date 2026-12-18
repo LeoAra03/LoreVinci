@@ -170,7 +170,7 @@
       <input id="world-seed" bind:value={seed} required />
       <button type="button" class="secondary" onclick={() => seed = crypto.randomUUID()}>Nueva semilla</button>
     </div>
-    <button type="submit" disabled={busy || !topic.trim()}>{busy ? "Preparando borrador…" : "Preparar borrador"}</button>
+    <button type="submit" class:primary={!draft} disabled={busy || !topic.trim()}>{busy ? "Preparando borrador…" : "Preparar borrador"}</button>
   </form>
 
   {#if error}<p class="notice error" role="alert">{error}</p>{/if}
@@ -198,7 +198,7 @@
             <button type="button" class="secondary" onclick={closeDraft} disabled={busy}>{confirmDiscard ? "Confirmar cierre" : sealed ? "Retirar borrador conservado" : "Descartar borrador"}</button>
             {#if confirmDiscard}<button type="button" class="secondary" onclick={() => confirmDiscard = false} disabled={busy}>Cancelar</button>{/if}
           {/if}
-          <button type="button" onclick={sealWorld} disabled={busy || !!sealed}>{busy ? "Sellando…" : sealed ? "Mundo sellado" : "Sellar mundo y guardar"}</button>
+          <button type="button" class:primary={!sealed} onclick={sealWorld} disabled={busy || !!sealed}>{busy ? "Sellando…" : sealed ? "Mundo sellado" : "Sellar mundo y guardar"}</button>
         </div>
       </div>
 
@@ -267,7 +267,8 @@
   label span, figcaption, .phase-heading p { color: var(--text-soft); font-size: 0.9rem; }
   textarea, input { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 0.7rem 0.8rem; font: inherit; width: 100%; }
   textarea { resize: vertical; }
-  button { min-height: 36px; padding: 0.45rem 0.8rem; border: 1px solid var(--accent); border-radius: var(--radius-md); color: var(--accent-ink); background: var(--accent); font: inherit; font-weight: 650; cursor: pointer; }
+  button { min-height: 40px; padding: 0.45rem 0.8rem; border: 1px solid var(--line); border-radius: var(--radius-md); color: var(--text); background: var(--surface); font: inherit; font-weight: 600; cursor: pointer; }
+  button.primary { border-color: var(--accent); color: var(--accent-ink); background: var(--accent); font-weight: 700; }
   button:disabled { opacity: 0.55; cursor: not-allowed; }
   button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   .seed-row, .heading-row, .phase-heading { display: flex; align-items: center; gap: 0.75rem; }

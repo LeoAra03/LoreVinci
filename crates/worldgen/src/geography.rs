@@ -146,7 +146,7 @@ pub fn mapa_svg_con_rios(lugares: &[Lugar], rios: &[Rio], titulo: &str) -> Strin
     );
     s.push_str(&format!("<title>{}</title>", crate::escape(titulo)));
     s.push_str(
-        r##"<rect width="640" height="360" fill="#101820"/><path d="M0 326 Q160 302 320 330 T640 318 L640 360 L0 360Z" fill="#183b50"/>"##
+        r##"<rect width="640" height="360" fill="#1b1022"/><path d="M0 326 Q160 302 320 330 T640 318 L640 360 L0 360Z" fill="#251733"/><path d="M38 250 C48 171 85 107 158 79 C218 56 252 79 300 63 C365 41 419 72 456 92 C510 91 567 131 594 185 C617 232 587 273 548 292 C481 317 419 292 364 307 C299 325 252 298 196 309 C127 318 77 291 38 250Z" fill="#2f1e40" stroke="#6a4b82" stroke-width="2"/><g fill="none" stroke="#5b426f" stroke-width="1.25" opacity=".82"><path d="M67 239 C78 177 107 125 169 101 C225 80 255 100 302 84 C360 65 410 90 440 108 C490 110 547 145 565 190 C581 230 556 254 525 271 C468 291 415 269 359 283 C300 299 252 277 199 289 C145 296 99 276 67 239Z"/><path d="M100 230 C108 182 132 144 181 123 C226 105 261 123 305 106 C352 89 397 108 424 127 C466 130 518 158 535 195 C548 226 529 242 501 254 C455 270 410 251 356 265 C307 278 259 258 209 271 C162 278 126 263 100 230Z"/><path d="M137 220 C144 185 162 159 195 143 C230 128 264 143 305 128 C343 115 380 129 404 146 C440 149 484 169 500 199 C510 223 495 233 473 242 C438 252 404 238 357 249 C315 259 269 242 220 254 C181 261 153 249 137 220Z"/><path d="M177 214 C183 190 196 172 215 159 C242 148 270 160 304 148 C335 139 364 151 386 165 C415 168 450 183 463 204 C470 220 457 226 440 231 C410 238 393 225 357 236 C319 244 278 227 233 239 C204 243 187 235 177 214Z"/></g>"##
     );
     for river in rios {
         let points = river
@@ -163,7 +163,7 @@ pub fn mapa_svg_con_rios(lugares: &[Lugar], rios: &[Rio], titulo: &str) -> Strin
             .join(" ");
         s.push_str(
             &format!(
-                r##"<polyline points="{points}" fill="none" stroke="#64b9d4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>"##
+                r##"<polyline points="{points}" fill="none" stroke="#cbb9dc" stroke-opacity=".92" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>"##
             )
         );
     }
@@ -172,12 +172,12 @@ pub fn mapa_svg_con_rios(lugares: &[Lugar], rios: &[Rio], titulo: &str) -> Strin
         let cy = 32.0 + ((l.y as f64) / 100.0) * 296.0;
         s.push_str(
             &format!(
-                r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="7" fill="#e0b25c" stroke="#101820" stroke-width="2"/>"##
+                r##"<circle cx="{cx:.1}" cy="{cy:.1}" r="6" fill="#f0b429" stroke="#1b1022" stroke-width="2"/>"##
             )
         );
         s.push_str(
             &format!(
-                r##"<text x="{:.1}" y="{:.1}" fill="#e8e2d4" font-size="13" font-family="serif">{}</text>"##,
+                r##"<text x="{:.1}" y="{:.1}" fill="#f4ecf9" font-size="12" font-family="serif">{}</text>"##,
                 cx + 10.0,
                 cy + 4.0,
                 crate::escape(&l.nombre)
@@ -211,6 +211,9 @@ mod tests {
         assert!(
             !svg.contains("script") && svg.contains("&lt;seguro&gt;") && svg.contains("polyline")
         );
+        assert!(svg.contains("#1b1022") && svg.contains("#2f1e40") && svg.contains("#f0b429"));
+        assert!(svg.contains(r#"stroke="#5b426f""#));
+        assert!(!svg.contains("#64b9d4"));
         let mut b = Rng::from_str("geo:prueba");
         let l2 = lugares(t, &mut b);
         assert_eq!(svg, mapa_svg(&l2, "Mapa <seguro>"));

@@ -238,84 +238,143 @@
       </section>
     {/if}
     <div class="workspace">
-      <aside aria-label="Esquema y capítulos">
+      <aside class="chapter-rail" aria-label="Esquema y capítulos">
         <h3>Esquema</h3>
         <ol class="outline">{#each run.outline as beat}<li class:done={beat.done}>{beat.text}</li>{/each}</ol>
         <h3>Capítulos</h3>
         <nav>{#each run.chapters as item (item.id)}<button class:active={selected === item.id} type="button" onclick={() => { void selectChapter(item.id); }}>{item.title}<small>{item.status} · {item.paragraphs.join(" ").trim().split(/\s+/u).filter(Boolean).length} palabras</small></button>{/each}</nav>
       </aside>
-      <article>
+      <article class="manuscript-sheet">
         {#if chapter}
-          <label for="chapter-title">Título del capítulo</label><input id="chapter-title" bind:value={chapterTitle} oninput={scheduleAutosave} maxlength="160" />
-          <label for="chapter-goal">Objetivo narrativo</label><textarea id="chapter-goal" bind:value={goal} oninput={scheduleAutosave} rows="2" maxlength="1000"></textarea>
-          <div class="editor-heading"><label for="manuscript">Manuscrito</label><span>{words} palabras · meta {chapter.target}</span></div>
+          <div class="sheet-heading"><div><span class="eyebrow">{chapter.status}</span><label for="chapter-title">Título del capítulo</label><input id="chapter-title" bind:value={chapterTitle} oninput={scheduleAutosave} maxlength="160" /></div><span class="word-count">{words}<small>palabras · meta {chapter.target}</small></span></div>
+          <label for="chapter-goal">Intención de la escena</label><textarea id="chapter-goal" class="goal-input" bind:value={goal} oninput={scheduleAutosave} rows="2" maxlength="1000"></textarea>
+          <div class="editor-heading"><label for="manuscript">Manuscrito</label><span>Separación de párrafos conservada</span></div>
           <textarea id="manuscript" class="manuscript" bind:this={manuscriptEditor} bind:value={manuscript} oninput={scheduleAutosave} spellcheck="true" placeholder="Escribe aquí. Separa los párrafos con una línea en blanco." aria-describedby="editor-help"></textarea>
-          <p id="editor-help" class="help">Las separaciones en blanco se conservan como párrafos. No se envía texto a ningún servicio.</p>
-          <div class="actions">
-            <button type="button" class="primary" onclick={save} disabled={busy}>{busy ? "Procesando…" : "Guardar capítulo"}</button>
-            <button type="button" onclick={generate} disabled={busy}>Continuar con borrador local</button>
-            <button type="button" onclick={() => revise("polish")} disabled={busy || !manuscript.trim()}>Pulir</button>
-            <button type="button" onclick={() => revise("tighten")} disabled={busy || !manuscript.trim()}>Reducir</button>
-            <button type="button" onclick={() => revise("expand")} disabled={busy || !manuscript.trim()}>Expandir</button>
-            <button type="button" onclick={() => revise("reframe")} disabled={busy || !manuscript.trim()}>Reescribir</button>
-            <button type="button" onclick={undo} disabled={undoText === null}>Deshacer sugerencia</button>
-            <button type="button" onclick={readAloud} disabled={!manuscript.trim()}>Leer en voz alta</button>
-            <button type="button" onclick={() => { pauseSpeaking(); message = "Lectura pausada."; }}>Pausar voz</button>
-            <button type="button" onclick={() => { resumeSpeaking(); message = "Lectura reanudada."; }}>Reanudar voz</button>
-            <button type="button" onclick={() => { stopSpeaking(); message = "Lectura detenida."; }}>Detener voz</button>
-            <button type="button" onclick={() => exportManuscript("md")} disabled={busy}>Exportar Markdown</button>
-            <button type="button" onclick={() => exportManuscript("epub")} disabled={busy}>Exportar EPUB</button>
-            <button type="button" onclick={() => exportManuscript("docx")} disabled={busy}>Exportar DOCX</button>
-            <button type="button" onclick={() => exportManuscript("pdf")} disabled={busy}>Exportar PDF</button>
-            <button type="button" onclick={() => exportManuscript("html")} disabled={busy}>Exportar HTML</button>
-          </div>
-          <p class="help">Pulir, reducir, expandir y reescribir actúan sobre la selección si hay texto marcado; si no, sobre el capítulo. Son deterministas, se guardan localmente y Deshacer restaura la versión anterior.</p>
-          <fieldset class="voice-mixer"><legend>Voz del sistema (opcional)</legend>
-            <label>Velocidad <input type="range" min="0.5" max="2" step="0.1" bind:value={speechRate} /></label>
-            <label>Tono <input type="range" min="0" max="2" step="0.1" bind:value={speechPitch} /></label>
-            <label>Volumen <input type="range" min="0" max="1" step="0.1" bind:value={speechVolume} /></label>
-          </fieldset>
-        {:else}<p>Esta obra todavía no tiene capítulos.</p>{/if}
+          <p id="editor-help" class="help">Tus palabras se guardan en este equipo. Las acciones de revisión se pueden deshacer.</p>
+        {:else}<div class="empty-sheet"><h3>Esta obra todavía no tiene capítulos</h3><p>Los capítulos del esquema aparecerán aquí al abrir una obra compatible.</p></div>{/if}
       </article>
+      {#if chapter}
+        <aside class="tools-panel" aria-label="Herramientas editoriales">
+          <div class="tool-heading"><span class="eyebrow">Edición</span><h3>Herramientas</h3></div>
+          <button type="button" class="save-button" onclick={save} disabled={busy}>{busy ? "Guardando…" : "Guardar capítulo"}</button>
+          <button type="button" onclick={generate} disabled={busy}>Continuar con borrador local</button>
+          <section class="revision-tools" aria-labelledby="revision-title"><h4 id="revision-title">Revisión reversible</h4><p>Actúa sobre la selección o el capítulo completo.</p>
+            <div class="revision-grid">
+              <button type="button" class="primary" onclick={() => revise("polish")} disabled={busy || !manuscript.trim()}>Pulir</button>
+              <button type="button" onclick={() => revise("tighten")} disabled={busy || !manuscript.trim()}>Reducir</button>
+              <button type="button" onclick={() => revise("expand")} disabled={busy || !manuscript.trim()}>Expandir</button>
+              <button type="button" onclick={() => revise("reframe")} disabled={busy || !manuscript.trim()}>Reescribir</button>
+            </div>
+            <button type="button" class="wide-button" onclick={undo} disabled={undoText === null}>Deshacer sugerencia</button>
+          </section>
+          <section class="export-tools" aria-labelledby="export-title"><h4 id="export-title">Exportar manuscrito</h4><div class="export-grid">
+            <button type="button" onclick={() => exportManuscript("md")} disabled={busy}>Markdown</button>
+            <button type="button" onclick={() => exportManuscript("epub")} disabled={busy}>EPUB</button>
+            <button type="button" onclick={() => exportManuscript("docx")} disabled={busy}>DOCX</button>
+            <button type="button" onclick={() => exportManuscript("pdf")} disabled={busy}>PDF</button>
+            <button type="button" onclick={() => exportManuscript("html")} disabled={busy}>HTML</button>
+          </div></section>
+          <section class="voice-tools" aria-labelledby="voice-title"><h4 id="voice-title">Lectura del sistema</h4><div class="voice-actions">
+            <button type="button" onclick={readAloud} disabled={!manuscript.trim()}>Leer en voz alta</button>
+            <button type="button" onclick={() => { pauseSpeaking(); message = "Lectura pausada."; }}>Pausar</button>
+            <button type="button" onclick={() => { resumeSpeaking(); message = "Lectura reanudada."; }}>Reanudar</button>
+            <button type="button" onclick={() => { stopSpeaking(); message = "Lectura detenida."; }}>Detener</button>
+          </div>
+            <fieldset class="voice-mixer"><legend>Mezclador opcional</legend>
+              <label>Velocidad <input type="range" min="0.5" max="2" step="0.1" bind:value={speechRate} /></label>
+              <label>Tono <input type="range" min="0" max="2" step="0.1" bind:value={speechPitch} /></label>
+              <label>Volumen <input type="range" min="0" max="1" step="0.1" bind:value={speechVolume} /></label>
+            </fieldset>
+          </section>
+        </aside>
+      {/if}
     </div>
     <button type="button" class="back" onclick={() => navigate("library")}>Volver a la Biblioteca</button>
   {/if}
 </section>
 
 <style>
-  section { max-width: 1200px; }
-  h1, h2, h3 { font-family: var(--font-serif); }
-  .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; }
-  .scene-card { height: 120px; position: relative; overflow: hidden; margin: .5rem 0 1rem; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--bg-soft); }
-  .scene-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .scene-card figcaption { position: absolute; left: .75rem; bottom: .65rem; color: white; text-shadow: 0 1px 4px #000; font-size: .85rem; }
-  .portraits { display: flex; gap: .75rem; overflow-x: auto; margin-bottom: 1rem; }
-  .portraits figure { display: grid; justify-items: center; gap: .25rem; margin: 0; font-size: .8rem; }
-  .portraits img { width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--line); }
-  .workspace { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 1.25rem; margin-top: 1rem; }
-  aside, article { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
-  nav { display: grid; gap: .45rem; }
-  nav button { display: grid; gap: .25rem; text-align: left; padding: .65rem; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; cursor: pointer; }
-  nav button.active { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
-  nav small, .help, .editor-heading span { color: var(--text-soft); font-size: .85rem; }
-  .outline { padding-left: 1.3rem; font-size: .9rem; }
-  .outline li { margin-bottom: .55rem; }
+  section { max-width: 1600px; }
+  h1, h2, h3, h4 { font-family: var(--font-serif); }
+  .eyebrow { display: block; margin: 0 0 .3rem; color: var(--text-soft); text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; font-weight: 700; }
+  .scene-card { height: 64px; position: relative; overflow: hidden; margin: .6rem 0 .9rem; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg-soft); }
+  .scene-card img { width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(.65); }
+  .scene-card figcaption { position: absolute; left: .75rem; bottom: .4rem; color: white; text-shadow: 0 1px 4px #000; font-size: .75rem; }
+  .portraits { display: flex; gap: .75rem; overflow-x: auto; margin-bottom: .8rem; }
+  .portraits figure { display: grid; justify-items: center; gap: .25rem; margin: 0; font-size: .75rem; }
+  .portraits img { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); }
+  .workspace { display: grid; grid-template-columns: minmax(190px, 235px) minmax(0, 1fr) minmax(220px, 270px); align-items: stretch; gap: .7rem; margin-top: 1rem; }
+  .workspace aside, .manuscript-sheet { min-width: 0; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+  .chapter-rail { max-height: min(74vh, 850px); overflow-y: auto; }
+  .chapter-rail h3 { margin: .1rem 0 .65rem; font-size: 1rem; }
+  .chapter-rail nav { display: grid; gap: .35rem; }
+  .chapter-rail nav button { display: grid; gap: .2rem; width: 100%; text-align: left; padding: .55rem .6rem; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); font: inherit; cursor: pointer; }
+  .chapter-rail nav button:hover { background: color-mix(in srgb, var(--surface) 70%, var(--bg-soft)); }
+  .chapter-rail nav button.active { border-color: var(--line); box-shadow: inset 2px 0 var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+  .chapter-rail nav small, .help, .editor-heading span { color: var(--text-soft); font-size: .78rem; }
+  .outline { max-height: 200px; overflow: auto; padding-left: 1.2rem; font-size: .8rem; color: var(--text-soft); }
+  .outline li { margin-bottom: .45rem; }
   .outline li.done { color: var(--ok); }
-  article { display: grid; align-content: start; gap: .55rem; }
-  label { font-weight: 650; }
-  input, textarea { width: 100%; box-sizing: border-box; padding: .7rem; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; }
-  textarea { resize: vertical; }
-  .manuscript { min-height: 48vh; line-height: 1.75; font-family: var(--font-serif); font-size: 1.05rem; }
-  .editor-heading { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; }
-  .actions { display: flex; gap: .45rem; flex-wrap: wrap; margin-top: .5rem; }
-  .voice-mixer { display: flex; flex-wrap: wrap; gap: .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
-  .voice-mixer label { display: grid; grid-template-columns: auto minmax(90px, 150px); align-items: center; gap: .5rem; font-size: .85rem; }
-  .voice-mixer input { padding: 0; border: 0; }
-  button { padding: .5rem .75rem; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; cursor: pointer; }
+  .manuscript-sheet { display: flex; min-height: 70vh; flex-direction: column; gap: .55rem; padding: clamp(1.1rem, 3vw, 2rem); border-color: #d7cdb8; border-radius: 3px; background: #f7f2e8; color: #2c2430; box-shadow: var(--shadow-1); }
+  .manuscript-sheet label { font-weight: 650; }
+  .sheet-heading { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+  .sheet-heading > div { min-width: 0; flex: 1; }
+  .sheet-heading .eyebrow { color: #716678; }
+  .sheet-heading input, .goal-input { width: 100%; box-sizing: border-box; padding: .35rem 0; border: 0; border-bottom: 1px solid #cfc4b1; border-radius: 0; outline-offset: 3px; color: #2c2430; background: transparent; font: 600 1.2rem var(--font-serif); }
+  .goal-input { min-height: 2.8rem; resize: vertical; font: 400 .9rem var(--font-sans); }
+  .word-count { display: grid; justify-items: end; color: #44384a; font: 600 1.25rem var(--font-serif); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .word-count small { color: #716678; font: 400 .7rem var(--font-sans); }
+  .editor-heading { display: flex; justify-content: space-between; gap: .5rem; align-items: baseline; margin-top: .3rem; }
+  .editor-heading span { color: #716678; }
+  .manuscript { flex: 1; min-height: 52vh; padding: .5rem 0; border: 0; border-radius: 0; outline-offset: 3px; color: #2c2430; background: transparent; line-height: 1.85; font-family: var(--font-serif); font-size: calc(1.05rem * var(--text-scale)); }
+  .manuscript::placeholder { color: #786f7b; }
+  .manuscript-sheet .help { margin: 0; padding-top: .6rem; border-top: 1px solid #d7cdb8; color: #716678; font-size: .75rem; }
+  .empty-sheet { margin: auto; max-width: 34ch; color: #716678; text-align: center; }
+  .tools-panel { display: flex; flex-direction: column; gap: .55rem; }
+  .tool-heading h3 { margin: 0; font-size: 1.15rem; }
+  button { min-height: 40px; padding: .5rem .65rem; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; font-size: .82rem; text-align: left; cursor: pointer; }
+  button:hover:not(:disabled) { background: color-mix(in srgb, var(--surface) 65%, var(--bg-soft)); }
   button:disabled { opacity: .55; cursor: not-allowed; }
-  button.primary { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 650; }
+  .tools-panel > button { width: 100%; text-align: center; }
+  button.primary { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.04); background: var(--accent); }
+  .revision-tools, .export-tools, .voice-tools { padding-top: .6rem; border-top: 1px solid var(--line); }
+  .revision-tools h4, .export-tools h4, .voice-tools h4 { margin: 0 0 .3rem; font-family: var(--font-sans); font-size: .82rem; }
+  .revision-tools p { margin: 0 0 .5rem; color: var(--text-soft); font-size: .72rem; }
+  .revision-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .35rem; }
+  .revision-grid button { text-align: center; }
+  .wide-button { width: 100%; margin-top: .35rem; text-align: center; }
+  .export-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .35rem; }
+  .export-grid button { text-align: center; }
+  .voice-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .35rem; }
+  .voice-actions button { text-align: center; }
+  .voice-mixer { display: grid; gap: .35rem; margin: .6rem 0 0; padding: .55rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+  .voice-mixer legend { padding-inline: .25rem; color: var(--text-soft); font-size: .72rem; }
+  .voice-mixer label { display: grid; grid-template-columns: 4.5rem 1fr; align-items: center; gap: .4rem; color: var(--text-soft); font-size: .72rem; }
+  .voice-mixer input { width: 100%; min-width: 0; padding: 0; accent-color: var(--accent); }
   .back { margin-top: 1rem; }
   .notice { color: var(--ok); }
   .error { color: var(--bad); }
-  @media(max-width: 800px) { .workspace { grid-template-columns: 1fr; } .manuscript { min-height: 36vh; } }
+
+  @media(max-width: 1180px) {
+    .workspace { grid-template-columns: minmax(180px, 230px) minmax(0,1fr); }
+    .tools-panel { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); align-items: start; }
+    .tool-heading { grid-column: 1 / -1; }
+    .revision-tools, .export-tools, .voice-tools { min-width: 0; }
+  }
+  @media(max-width: 760px) {
+    .workspace { grid-template-columns: minmax(0,1fr); }
+    .chapter-rail { max-height: none; }
+    .chapter-rail nav { grid-template-columns: repeat(auto-fit, minmax(145px,1fr)); }
+    .manuscript-sheet { min-height: 68vh; }
+    .manuscript { min-height: 42vh; }
+    .tools-panel { grid-column: auto; grid-template-columns: minmax(0,1fr); }
+    .tool-heading { grid-column: auto; }
+  }
+  @media(max-width: 420px) {
+    .sheet-heading { flex-direction: column; }
+    .word-count { justify-items: start; }
+    .editor-heading { align-items: start; flex-direction: column; }
+  }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 </style>
