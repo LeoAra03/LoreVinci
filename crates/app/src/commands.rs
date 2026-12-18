@@ -323,16 +323,41 @@ fn validate_import_payload(text: &str) -> Result<(), String> {
     if package.get("format").and_then(Value::as_str) != Some("lorevinci-project") {
         return Err("el archivo no es una copia de seguridad de LoreVinci".into());
     }
+    let project = package
+        .get("project")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "la copia de seguridad no contiene metadatos de proyecto".to_string())?;
+    for field in ["title", "kind", "seed"] {
+        if !project
+            .get(field)
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty())
+        {
+            return Err(format!("los metadatos de proyecto no incluyen {field}"));
+        }
+    }
     let document = package
         .get("run")
         .cloned()
         .ok_or_else(|| "la copia de seguridad no contiene una obra".to_string())?;
+    let run_object = document
+        .as_object()
+        .ok_or_else(|| "la obra de la copia no es un objeto válido".to_string())?;
+    for field in ["id", "title", "mode"] {
+        if !run_object
+            .get(field)
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty())
+        {
+            return Err(format!("la obra no incluye el campo obligatorio {field}"));
+        }
+    }
+    if !run_object.get("world").is_some_and(Value::is_object) {
+        return Err("la obra no incluye un mundo válido".into());
+    }
     let run: Run = serde_json::from_value(document)
         .map_err(|error| format!("la estructura de la obra no es válida: {error}"))?;
-    let declared_kind = package
-        .pointer("/project/kind")
-        .and_then(Value::as_str)
-        .unwrap_or("rol");
+    let declared_kind = project.get("kind").and_then(Value::as_str).unwrap_or("rol");
     let actual_kind = if run.mode == Mode::Write {
         "fic"
     } else {
@@ -1485,7 +1510,7 @@ mod tests {
         let run = build_run("Novela", "fic", None, "Autora", Some("una premisa")).unwrap();
         let mut package = json!({
             "format": "lorevinci-project",
-            "project": { "kind": "fic" },
+            "project": { "title": "Novela", "kind": "fic", "seed": "seed-1" },
             "run": run,
         });
         assert!(validate_import_payload(&package.to_string()).is_ok());
