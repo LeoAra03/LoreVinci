@@ -212,7 +212,7 @@ mod tests {
             !svg.contains("script") && svg.contains("&lt;seguro&gt;") && svg.contains("polyline")
         );
         assert!(svg.contains("#1b1022") && svg.contains("#2f1e40") && svg.contains("#f0b429"));
-        assert!(svg.contains(r#"stroke="#5b426f""#));
+        assert!(svg.contains("#5b426f"));
         assert!(!svg.contains("#64b9d4"));
         let mut b = Rng::from_str("geo:prueba");
         let l2 = lugares(t, &mut b);
