@@ -13,6 +13,7 @@
   import MundoRol from "./routes/MundoRol.svelte";
   import Play from "./routes/Play.svelte";
   import Settings from "./routes/Settings.svelte";
+  import Status from "./routes/Status.svelte";
   import Studio from "./routes/Studio.svelte";
   import StudioChapter from "./routes/StudioChapter.svelte";
   import WorldForge from "./routes/WorldForge.svelte";
@@ -28,6 +29,7 @@
     "world-forge": WorldForge,
     import: Import,
     settings: Settings,
+    status: Status,
   };
 
   onMount(() => {
@@ -40,6 +42,7 @@
 
 <svelte:window onkeydown={(event) => handleGlobalKeys(event, { scaleUp, scaleDown })} />
 
+<a class="skip-link" href="#contenido">Saltar al contenido</a>
 <div class="shell">
   <header class="topbar">
     <a class="brand" href="#/home">LoreVinci</a>
@@ -61,7 +64,7 @@
     </ul>
   </nav>
 
-  <main id="contenido">
+  <main id="contenido" tabindex="-1">
     {#each [pages[router.route] ?? Home] as Page (router.route)}
       <Page />
     {/each}
@@ -69,8 +72,24 @@
 </div>
 
 <style>
+  .skip-link {
+    position: fixed;
+    z-index: 30;
+    top: 0.5rem;
+    left: 0.5rem;
+    transform: translateY(-160%);
+    padding: 0.65rem 0.9rem;
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+  }
+
+  .skip-link:focus { transform: translateY(0); }
+
   .shell {
     min-height: 100vh;
+    min-height: 100dvh;
     display: grid;
     grid-template-columns: 232px minmax(0, 1fr);
     grid-template-rows: auto 1fr;
@@ -145,7 +164,49 @@
 
   main {
     grid-area: main;
-    padding: var(--sp-4);
+    padding: clamp(1rem, 3vw, 2rem);
     min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 760px) {
+    .shell {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas: "top" "nav" "main";
+    }
+
+    .topbar {
+      position: sticky;
+      align-items: baseline;
+      padding-inline: clamp(0.75rem, 4vw, 1.25rem);
+    }
+
+    nav {
+      position: sticky;
+      top: 3.4rem;
+      z-index: 9;
+      min-width: 0;
+      padding: 0.35rem 0.5rem;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    nav ul {
+      position: static;
+      flex-direction: row;
+      gap: 0.25rem;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: thin;
+      padding-bottom: 0.2rem;
+    }
+
+    nav a { white-space: nowrap; min-height: 40px; }
+  }
+
+  @media (max-width: 420px) {
+    .tagline { display: none; }
+    main { padding: 1rem 0.75rem; }
   }
 </style>

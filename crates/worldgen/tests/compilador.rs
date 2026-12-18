@@ -111,6 +111,69 @@ fn tres_semillas_fijas_reproducen_pipeline_completo() {
 }
 
 #[test]
+fn invariantes_cruzadas_se_mantienen_en_96_semillas() {
+    use std::collections::HashSet;
+    for index in 0..96 {
+        let seed = format!("coherence-{index}");
+        let world = compilar("isla-cartas", None, "Probadora", &seed)
+            .unwrap_or_else(|error| panic!("semilla {seed}: {error:?}"));
+        let ids: HashSet<&str> = world
+            .lugares
+            .iter()
+            .map(|place| place.id.as_str())
+            .collect();
+        let coordinates: HashSet<(u32, u32)> = world
+            .lugares
+            .iter()
+            .map(|place| (place.x, place.y))
+            .collect();
+        assert_eq!(
+            ids.len(),
+            world.lugares.len(),
+            "IDs geográficos duplicados en {seed}"
+        );
+        assert_eq!(
+            coordinates.len(),
+            world.lugares.len(),
+            "coordenadas duplicadas en {seed}"
+        );
+        assert!(world
+            .lugares
+            .iter()
+            .all(|place| place.x <= 100 && place.y <= 100));
+        assert!(
+            world.rios.iter().all(|river| {
+                river.destino_mar
+                    && ids.contains(river.origen_id.as_str())
+                    && river.puntos.first().is_some_and(|point| {
+                        world.lugares.iter().any(|place| {
+                            place.id == river.origen_id && (place.x, place.y) == *point
+                        })
+                    })
+                    && river.puntos.last().is_some_and(|point| point.1 == 100)
+            }),
+            "trazado fluvial inconsistente en {seed}"
+        );
+        assert!(world
+            .hitos
+            .windows(2)
+            .all(|pair| pair[0].anio <= pair[1].anio));
+        assert!(world
+            .hitos
+            .iter()
+            .all(|event| event.texto.contains("tras una disputa por")));
+        assert!(world.elenco.iter().all(|person| world
+            .facciones
+            .iter()
+            .any(|faction| faction.id == person.faccion_id)));
+        assert!(world.relaciones.iter().all(|link| {
+            world.elenco.iter().any(|person| person.id == link.a_id)
+                && world.elenco.iter().any(|person| person.id == link.b_id)
+        }));
+    }
+}
+
+#[test]
 fn topico_libre_se_clasifica_y_compila_sin_red() {
     let a = worldgen::compilar_tema(
         "Una ciudad medieval de fuego y agua",

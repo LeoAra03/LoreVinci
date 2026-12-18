@@ -10,24 +10,94 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{Manager, State};
 
 use lv_engine::game::model::{Mode, Run};
+use lv_engine::game::turn::{Intent, TurnInput};
 use store::{Store, StoreError};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WorldDraftJournal {
+    id: String,
+    topic: String,
+    title: Option<String>,
+    seed: String,
+    actions: Vec<WorldDraftAction>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "camelCase")]
+enum WorldDraftAction {
+    Reroll {
+        section: String,
+        item_id: String,
+    },
+    Pin {
+        section: String,
+        item_id: String,
+        pinned: bool,
+    },
+    Edit {
+        section: String,
+        item_id: String,
+        value: String,
+    },
+    Discard {
+        section: String,
+        item_id: String,
+    },
+}
 
 pub struct AppState {
     pub store: Store,
     pub open_runs: Mutex<HashMap<String, Value>>,
     pub world_drafts: Mutex<HashMap<String, worldgen::Borrador>>,
+    // Avoid losing turns when two invoke calls resolve from the same snapshot.
+    turn_gate: Mutex<()>,
+    world_draft_journals: Mutex<HashMap<String, WorldDraftJournal>>,
+    world_draft_restore_error: Option<String>,
 }
 
 impl AppState {
     pub fn new(root: &Path) -> Result<AppState, StoreError> {
+        let store = Store::open(root)?;
+        let (journals, mut restore_error) = match store.get_setting("world_drafts.v1")? {
+            Some(serialized) => match serde_json::from_str::<HashMap<String, WorldDraftJournal>>(&serialized) {
+                Ok(journals) => (journals, None),
+                Err(_) => (HashMap::new(), Some("No se pudo leer el índice de borradores guardados. Los datos originales siguen en la base local.".to_string())),
+            },
+            None => (HashMap::new(), None),
+        };
+        let mut world_drafts = HashMap::new();
+        for (id, journal) in &journals {
+            let restored =
+                worldgen::borrador_tema(&journal.topic, journal.title.as_deref(), &journal.seed)
+                    .and_then(|mut draft| {
+                        for action in &journal.actions {
+                            apply_world_draft_action(&mut draft, action)
+                                .map_err(|_| worldgen::Error::TopicoDesconocido)?;
+                        }
+                        Ok(draft)
+                    });
+            match restored {
+                Ok(draft) => {
+                    world_drafts.insert(id.clone(), draft);
+                }
+                Err(_) => {
+                    restore_error.get_or_insert_with(|| format!("No se pudo restaurar el borrador {id}. Su registro permanece en la base local."));
+                }
+            }
+        }
         Ok(AppState {
-            store: Store::open(root)?,
+            store,
             open_runs: Mutex::new(HashMap::new()),
-            world_drafts: Mutex::new(HashMap::new()),
+            world_drafts: Mutex::new(world_drafts),
+            turn_gate: Mutex::new(()),
+            world_draft_journals: Mutex::new(journals),
+            world_draft_restore_error: restore_error,
         })
     }
 }
@@ -311,6 +381,76 @@ pub fn studio_get(state: State<'_, AppState>, project_id: String) -> Value {
             "esta obra no es un proyecto de escritura",
             true,
         ),
+        Err(error) => error,
+    }
+}
+
+fn resolve_local_turn(
+    state: &AppState,
+    project_id: &str,
+    intent: &str,
+    raw: &str,
+    target: Option<String>,
+    declared_combo: Option<String>,
+) -> Result<Value, Value> {
+    let _turn_guards = state
+        .turn_gate
+        .lock()
+        .map_err(|_| err("estado_bloqueado", "no se pudo resolver el turno", true))?;
+    let raw = raw.trim();
+    if raw.is_empty() || raw.chars().count() > 500 {
+        return Err(err(
+            "accion_invalida",
+            "describe una acción de 1 a 500 caracteres",
+            true,
+        ));
+    }
+    let intent = match intent {
+        "dialogue" => Intent::Dialogue,
+        "combat" => Intent::Combat,
+        "exploration" => Intent::Exploration,
+        "skill" => Intent::Skill,
+        "social" => Intent::Social,
+        "management" => Intent::Management,
+        _ => {
+            return Err(err(
+                "intencion_invalida",
+                "elige una intención disponible",
+                true,
+            ))
+        }
+    };
+    let mut run = studio_run(state, project_id)?;
+    if run.mode != Mode::Play {
+        return Err(err(
+            "no_es_partida",
+            "solo las obras de rol admiten turnos",
+            true,
+        ));
+    }
+    let input = TurnInput {
+        intent,
+        raw: raw.to_string(),
+        target,
+        declared_combo,
+    };
+    let output = lv_engine::game::turn::resolve(&mut run, &input)
+        .map_err(|error| err("turno_no_resuelto", &error.to_string(), true))?;
+    save_studio_run(state, project_id, &run, "turno_local")?;
+    Ok(json!({ "run": run, "turn": output }))
+}
+
+#[tauri::command]
+pub fn turn_resolve(
+    state: State<'_, AppState>,
+    project_id: String,
+    intent: String,
+    raw: String,
+    target: Option<String>,
+    declared_combo: Option<String>,
+) -> Value {
+    match resolve_local_turn(&state, &project_id, &intent, &raw, target, declared_combo) {
+        Ok(result) => ok(result),
         Err(error) => error,
     }
 }
@@ -802,6 +942,101 @@ fn world_section(name: &str) -> Result<worldgen::Seccion, Value> {
     }
 }
 
+fn apply_world_draft_action(
+    draft: &mut worldgen::Borrador,
+    action: &WorldDraftAction,
+) -> Result<(), String> {
+    let (section_name, item_id) = match action {
+        WorldDraftAction::Reroll { section, item_id }
+        | WorldDraftAction::Pin {
+            section, item_id, ..
+        }
+        | WorldDraftAction::Edit {
+            section, item_id, ..
+        }
+        | WorldDraftAction::Discard { section, item_id } => (section, item_id),
+    };
+    let section =
+        world_section(section_name).map_err(|_| "sección de borrador inválida".to_string())?;
+    match action {
+        WorldDraftAction::Reroll { .. } => draft.reroldar(section, item_id),
+        WorldDraftAction::Pin { pinned, .. } => {
+            if *pinned {
+                draft.fijar(section, item_id)
+            } else {
+                draft.desfijar(section, item_id)
+            }
+        }
+        WorldDraftAction::Edit { value, .. } => draft.editar(section, item_id, value),
+        WorldDraftAction::Discard { .. } => draft.descartar(section, item_id),
+    }
+    .map_err(|error| format!("la operación del borrador no pudo restaurarse: {error:?}"))
+}
+
+fn persist_world_draft_journals(
+    state: &AppState,
+    journals: &HashMap<String, WorldDraftJournal>,
+) -> Result<(), StoreError> {
+    if let Some(message) = &state.world_draft_restore_error {
+        return Err(StoreError::Corrupt(message.clone()));
+    }
+    let serialized = serde_json::to_string(journals).map_err(|error| {
+        StoreError::Corrupt(format!("registro de borradores inválido: {error}"))
+    })?;
+    state
+        .store
+        .set_setting("world_drafts.v1", &serialized, "app")
+}
+
+fn mutate_world_draft(
+    state: &AppState,
+    draft_id: &str,
+    action: WorldDraftAction,
+) -> Result<Value, Value> {
+    let mut drafts = state
+        .world_drafts
+        .lock()
+        .map_err(|_| err("estado_bloqueado", "no se pudo abrir el borrador", true))?;
+    let current = drafts.get(draft_id).cloned().ok_or_else(|| {
+        err(
+            "borrador_no_encontrado",
+            "el borrador no existe o no se pudo restaurar",
+            true,
+        )
+    })?;
+    let mut journals = state.world_draft_journals.lock().map_err(|_| {
+        err(
+            "estado_bloqueado",
+            "no se pudo guardar el historial del borrador",
+            true,
+        )
+    })?;
+    let mut journal = journals.get(draft_id).cloned().ok_or_else(|| {
+        err(
+            "borrador_no_encontrado",
+            "no se encontró el registro persistente del borrador",
+            true,
+        )
+    })?;
+    if journal.actions.len() >= 512 {
+        return Err(err(
+            "limite_operaciones",
+            "este borrador alcanzó el límite de 512 cambios; séllalo antes de continuar",
+            true,
+        ));
+    }
+    let mut updated = current;
+    apply_world_draft_action(&mut updated, &action)
+        .map_err(|message| err("operacion_invalida", &message, true))?;
+    journal.actions.push(action);
+    let mut next_journals = journals.clone();
+    next_journals.insert(draft_id.to_string(), journal.clone());
+    persist_world_draft_journals(state, &next_journals).map_err(|error| err_from(&error))?;
+    drafts.insert(draft_id.to_string(), updated.clone());
+    journals.insert(draft_id.to_string(), journal);
+    Ok(world_draft_value(draft_id, &updated))
+}
+
 fn world_draft_value(id: &str, draft: &worldgen::Borrador) -> Value {
     let places: Vec<Value> = draft
         .lugares
@@ -860,7 +1095,7 @@ fn world_draft_value(id: &str, draft: &worldgen::Borrador) -> Value {
     let rivers = worldgen::geography::rios(&draft.lugares);
     let map = worldgen::geography::mapa_svg_con_rios(&draft.lugares, &rivers, &draft.titulo);
     json!({
-        "draft_id": id, "title": draft.titulo, "premise": draft.premisa,
+        "draft_id": id, "seed": draft.semilla, "title": draft.titulo, "premise": draft.premisa,
         "genre": draft.genero, "epoch": draft.epoca, "domains": draft.dominios,
         "places": places, "cast": cast, "factions": factions, "laws": laws,
         "history": history, "map_svg": map
@@ -886,35 +1121,81 @@ pub fn world_draft_create(
         Err(_) => return err("topico_vacio", "escribe un tópico antes de compilar", true),
     };
     let id = store::new_id("w");
+    let journal = WorldDraftJournal {
+        id: id.clone(),
+        topic,
+        title,
+        seed,
+        actions: Vec::new(),
+    };
     let data = world_draft_value(&id, &draft);
-    match state.world_drafts.lock() {
-        Ok(mut drafts) => {
-            if drafts.len() >= 8 {
-                return err(
-                    "limite_borradores",
-                    "cierra o sella un borrador antes de crear otro",
-                    true,
-                );
-            }
-            drafts.insert(id, draft);
-            ok(data)
-        }
-        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    let mut drafts = match state.world_drafts.lock() {
+        Ok(drafts) => drafts,
+        Err(_) => return err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    };
+    if drafts.len() >= 8 {
+        return err(
+            "limite_borradores",
+            "cierra o sella un borrador antes de crear otro",
+            true,
+        );
     }
+    let mut journals = match state.world_draft_journals.lock() {
+        Ok(journals) => journals,
+        Err(_) => return err("estado_bloqueado", "no se pudo guardar el borrador", true),
+    };
+    let mut next = journals.clone();
+    next.insert(id.clone(), journal.clone());
+    if let Err(error) = persist_world_draft_journals(&state, &next) {
+        return err_from(&error);
+    }
+    journals.insert(id.clone(), journal);
+    drafts.insert(id, draft);
+    ok(data)
+}
+
+#[tauri::command]
+pub fn world_draft_list(state: State<'_, AppState>) -> Value {
+    let drafts = match state.world_drafts.lock() {
+        Ok(drafts) => drafts,
+        Err(_) => {
+            return err(
+                "estado_bloqueado",
+                "no se pudieron cargar los borradores",
+                true,
+            )
+        }
+    };
+    let mut ids: Vec<&String> = drafts.keys().collect();
+    ids.sort_by(|left, right| right.cmp(left));
+    let values: Vec<Value> = ids
+        .iter()
+        .filter_map(|id| drafts.get(*id).map(|draft| world_draft_value(id, draft)))
+        .collect();
+    ok(json!({ "drafts": values, "warning": state.world_draft_restore_error.as_deref() }))
 }
 
 #[tauri::command]
 pub fn world_draft_close(state: State<'_, AppState>, draft_id: String) -> Value {
-    match state.world_drafts.lock() {
-        Ok(mut drafts) => {
-            if drafts.remove(&draft_id).is_some() {
-                ok(json!({}))
-            } else {
-                err("borrador_no_encontrado", "el borrador ya se cerró", true)
-            }
-        }
-        Err(_) => err("estado_bloqueado", "no se pudo cerrar el borrador", true),
+    let mut drafts = match state.world_drafts.lock() {
+        Ok(drafts) => drafts,
+        Err(_) => return err("estado_bloqueado", "no se pudo cerrar el borrador", true),
+    };
+    let mut journals = match state.world_draft_journals.lock() {
+        Ok(journals) => journals,
+        Err(_) => return err("estado_bloqueado", "no se pudo cerrar el borrador", true),
+    };
+    if !drafts.contains_key(&draft_id) {
+        return err("borrador_no_encontrado", "el borrador ya se cerró", true);
     }
+    let mut next = journals.clone();
+    next.remove(&draft_id);
+    if let Err(error) = persist_world_draft_journals(&state, &next) {
+        return err_from(&error);
+    }
+    drafts.remove(&draft_id);
+    journals.remove(&draft_id);
+    ok(json!({}))
 }
 
 #[tauri::command]
@@ -924,27 +1205,13 @@ pub fn world_draft_reroll(
     section: String,
     item_id: String,
 ) -> Value {
-    let section = match world_section(&section) {
-        Ok(section) => section,
-        Err(e) => return e,
-    };
-    match state.world_drafts.lock() {
-        Ok(mut drafts) => match drafts.get_mut(&draft_id) {
-            Some(draft) => match draft.reroldar(section, &item_id) {
-                Ok(()) => ok(world_draft_value(&draft_id, draft)),
-                Err(e) => err(
-                    "reroll_no_disponible",
-                    &format!("no se pudo regenerar: {e:?}"),
-                    true,
-                ),
-            },
-            None => err(
-                "borrador_no_encontrado",
-                "el borrador expiró o ya se selló",
-                true,
-            ),
-        },
-        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    match mutate_world_draft(
+        &state,
+        &draft_id,
+        WorldDraftAction::Reroll { section, item_id },
+    ) {
+        Ok(value) => ok(value),
+        Err(error) => error,
     }
 }
 
@@ -956,34 +1223,17 @@ pub fn world_draft_pin(
     item_id: String,
     pinned: bool,
 ) -> Value {
-    let section = match world_section(&section) {
-        Ok(section) => section,
-        Err(e) => return e,
-    };
-    match state.world_drafts.lock() {
-        Ok(mut drafts) => match drafts.get_mut(&draft_id) {
-            Some(draft) => {
-                let result = if pinned {
-                    draft.fijar(section, &item_id)
-                } else {
-                    draft.desfijar(section, &item_id)
-                };
-                match result {
-                    Ok(()) => ok(world_draft_value(&draft_id, draft)),
-                    Err(e) => err(
-                        "pin_no_disponible",
-                        &format!("no se pudo fijar el elemento: {e:?}"),
-                        true,
-                    ),
-                }
-            }
-            None => err(
-                "borrador_no_encontrado",
-                "el borrador expiró o ya se selló",
-                true,
-            ),
+    match mutate_world_draft(
+        &state,
+        &draft_id,
+        WorldDraftAction::Pin {
+            section,
+            item_id,
+            pinned,
         },
-        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    ) {
+        Ok(value) => ok(value),
+        Err(error) => error,
     }
 }
 
@@ -1002,27 +1252,17 @@ pub fn world_draft_edit(
             true,
         );
     }
-    let section = match world_section(&section) {
-        Ok(section) => section,
-        Err(e) => return e,
-    };
-    match state.world_drafts.lock() {
-        Ok(mut drafts) => match drafts.get_mut(&draft_id) {
-            Some(draft) => match draft.editar(section, &item_id, &value) {
-                Ok(()) => ok(world_draft_value(&draft_id, draft)),
-                Err(e) => err(
-                    "edicion_no_disponible",
-                    &format!("no se pudo editar el elemento: {e:?}"),
-                    true,
-                ),
-            },
-            None => err(
-                "borrador_no_encontrado",
-                "el borrador expiró o ya se selló",
-                true,
-            ),
+    match mutate_world_draft(
+        &state,
+        &draft_id,
+        WorldDraftAction::Edit {
+            section,
+            item_id,
+            value,
         },
-        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    ) {
+        Ok(value) => ok(value),
+        Err(error) => error,
     }
 }
 
@@ -1033,27 +1273,13 @@ pub fn world_draft_discard(
     section: String,
     item_id: String,
 ) -> Value {
-    let section = match world_section(&section) {
-        Ok(section) => section,
-        Err(e) => return e,
-    };
-    match state.world_drafts.lock() {
-        Ok(mut drafts) => match drafts.get_mut(&draft_id) {
-            Some(draft) => match draft.descartar(section, &item_id) {
-                Ok(()) => ok(world_draft_value(&draft_id, draft)),
-                Err(e) => err(
-                    "descarte_no_disponible",
-                    &format!("no se pudo descartar: {e:?}"),
-                    true,
-                ),
-            },
-            None => err(
-                "borrador_no_encontrado",
-                "el borrador expiró o ya se selló",
-                true,
-            ),
-        },
-        Err(_) => err("estado_bloqueado", "no se pudo abrir el borrador", true),
+    match mutate_world_draft(
+        &state,
+        &draft_id,
+        WorldDraftAction::Discard { section, item_id },
+    ) {
+        Ok(value) => ok(value),
+        Err(error) => error,
     }
 }
 
@@ -1103,11 +1329,32 @@ pub fn world_seal(
     if let Ok(mut open) = state.open_runs.lock() {
         open.insert(project.id.clone(), run.clone());
     }
-    if let Ok(mut drafts) = state.world_drafts.lock() {
-        drafts.remove(&draft_id);
+    let mut warning = None;
+    if let (Ok(mut drafts), Ok(mut journals)) =
+        (state.world_drafts.lock(), state.world_draft_journals.lock())
+    {
+        let mut next = journals.clone();
+        next.remove(&draft_id);
+        match persist_world_draft_journals(&state, &next) {
+            Ok(()) => {
+                drafts.remove(&draft_id);
+                journals.remove(&draft_id);
+            }
+            Err(error) => {
+                warning = Some(format!(
+                    "El mundo se guardó, pero el borrador no pudo retirarse: {error}"
+                ))
+            }
+        }
+    } else {
+        warning = Some(
+            "El mundo se guardó, pero no se pudo actualizar el índice de borradores.".to_string(),
+        );
     }
     set_window_title(&app, &format!("LoreVinci — {}", project.title));
-    ok(json!({ "project": project, "run": run, "seal_hash": format!("{:016x}", compiled.sellado) }))
+    ok(
+        json!({ "project": project, "run": run, "seal_hash": format!("{:016x}", compiled.sellado), "warning": warning }),
+    )
 }
 
 fn store_visual_svg(state: &AppState, key: &str, content: &str) -> Result<(), String> {
@@ -1230,6 +1477,39 @@ mod tests {
     }
 
     #[test]
+    fn turno_local_se_guarda_y_sobrevive_a_reapertura_del_store() {
+        let root = temp_root("local-turn");
+        let state = AppState::new(&root).unwrap();
+        let run = build_run("Obra de rol", "rol", Some("circo"), "Jugadora", None).unwrap();
+        let project = state
+            .store
+            .create_project("Obra de rol", "rol", &run.seed.to_string())
+            .unwrap();
+        state
+            .store
+            .save_document(&project.id, &serde_json::to_value(&run).unwrap(), "test")
+            .unwrap();
+        assert!(resolve_local_turn(&state, &project.id, "invalid", "acción", None, None).is_err());
+        let output = resolve_local_turn(
+            &state,
+            &project.id,
+            "exploration",
+            "seguir el sendero hasta la plaza",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(output["run"]["turn"], 1);
+        drop(state);
+        let reopened = AppState::new(&root).unwrap();
+        let stored: Run =
+            serde_json::from_value(reopened.store.load_document(&project.id).unwrap()).unwrap();
+        assert_eq!(stored.turn, 1);
+        drop(reopened);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn continuar_borrador_conserva_todos_los_parrafos_anteriores() {
         let original = vec!["texto escrito por la persona".to_string()];
         let generated = vec!["continuación local".to_string()];
@@ -1237,6 +1517,41 @@ mod tests {
             append_continuation(original, generated),
             vec!["texto escrito por la persona", "continuación local"]
         );
+    }
+
+    #[test]
+    fn borrador_worldgen_y_ediciones_se_restauran_tras_reabrir_sqlite() {
+        let root = temp_root("world-draft-journal");
+        let state = AppState::new(&root).unwrap();
+        let id = "world-draft-test".to_string();
+        let topic = "una ciudad junto a un río de memorias".to_string();
+        let seed = "seed-restart".to_string();
+        let mut draft = worldgen::borrador_tema(&topic, None, &seed).unwrap();
+        let action = WorldDraftAction::Edit {
+            section: "places".into(),
+            item_id: "l0".into(),
+            value: "Puerto de Prueba".into(),
+        };
+        apply_world_draft_action(&mut draft, &action).unwrap();
+        let journal = WorldDraftJournal {
+            id: id.clone(),
+            topic,
+            title: None,
+            seed,
+            actions: vec![action],
+        };
+        let mut journals = HashMap::new();
+        journals.insert(id.clone(), journal.clone());
+        persist_world_draft_journals(&state, &journals).unwrap();
+        let expected = world_draft_value(&id, &draft);
+        drop(state);
+
+        let reopened = AppState::new(&root).unwrap();
+        let restored = reopened.world_drafts.lock().unwrap();
+        assert_eq!(world_draft_value(&id, &restored[&id]), expected);
+        drop(restored);
+        drop(reopened);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

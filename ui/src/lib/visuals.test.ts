@@ -19,4 +19,12 @@ describe("visuales locales por semilla", () => {
   it("crea imágenes distintas al cambiar la semilla", () => {
     expect(sceneBackground("seed-a")).not.toBe(sceneBackground("seed-b"));
   });
+  it("cubre seis composiciones estables sin llamadas externas", () => {
+    const scenes = new Set<string>();
+    for (let index = 0; index < 64; index += 1) {
+      const svg = decodeURIComponent(sceneBackground(`composition-${index}`).split(",", 2)[1] ?? "");
+      scenes.add(svg.match(/data-composition="(\d+)"/u)?.[1] ?? "missing");
+    }
+    expect(scenes).toEqual(new Set(["1", "2", "3", "4", "5", "6"]));
+  });
 });

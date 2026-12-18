@@ -20,9 +20,10 @@ La entrada libre usa una plantilla local como fuente de repertorio semántico, p
 
 `world.draft.create` prepara un borrador local sin sellarlo. `world.draft.reroll`, `world.draft.pin`, `world.draft.edit` y `world.draft.discard` operan por sección e ID estable; el descartado aplica mínimos estructurales y reasigna personajes si desaparece su facción. `world.seal` congela canon y guarda el proyecto. Se conserva `world.compile` como atajo de compilación directa. Ninguna de estas operaciones contacta un endpoint.
 
-## Límites pendientes
+## Límites y cierre
 
-- Corpus externo atribuible y caché persistida en SQLite; el corpus léxico actual es authored in-repo y no sustituye investigación factual.
-- La UI ya ofrece fijar, rerollear, editar y descartar antes de sellar, agrupado por tipo de pieza; falta presentar el pipeline como siete fases explícitas y persistir borradores abiertos entre reinicios (hoy residen en memoria hasta sellar).
-- Pruebas de coherencia geográfica/histórica más amplias, retratos SVG y seis composiciones de novela visual.
-- La validación cruzada ya pasó en CI del commit `351de0c`: `cargo check --workspace --all-targets` en Linux, macOS y Windows; `cargo test --workspace --all-targets`, soak y build estático musl en Linux. No se ejecutó Rust localmente en este entorno.
+- No se incorpora corpus externo sin fuente y licencia aprobadas. El corpus léxico authored in-repo es repertorio ficcional, no investigación factual; el motor no accede a la red.
+- La UI presenta las siete etapas. Los borradores conservan entrada, semilla y operaciones en un diario SQLite versionado; al iniciar se reconstruyen determinísticamente. Hay prueba de edición tras reabrir el store. La ejecución del test Rust para esta nueva integración queda pendiente del próximo CI.
+- Se amplían invariantes de coordenadas, ríos, cronología, facciones y vínculos a 96 semillas de estrés, además de la matriz existente de 20 tópicos × 3 semillas. El test Rust debe validarse en CI; el recorrido manual de reinicio y reapertura continúa pendiente.
+- La UI ofrece retratos vectoriales locales y seis composiciones SVG de fondo deterministas. Una verificación estética en la WebView nativa y tamaños de pantalla reales continúa siendo manual.
+- La validación cruzada anterior pasó en CI del commit `351de0c`; esta ampliación requiere su propio CI. No se ejecuta Rust localmente en este entorno.
