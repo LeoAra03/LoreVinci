@@ -3,6 +3,7 @@ name = "export"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-description = "Exportación de LoreVinci: Markdown, HTML, DOCX, EPUB 3, PDF por impresión y JSON de proyecto."
+description = "Exportación editorial offline para LoreVinci (Markdown, HTML y EPUB 3)."
 
 [dependencies]
+lv-engine = { path = "../engine" }

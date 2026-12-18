@@ -12,6 +12,7 @@ export const ROUTES: { id: string; label: string }[] = [
   { id: "world-forge", label: "Forja de mundos" },
   { id: "import", label: "Importar" },
   { id: "settings", label: "Ajustes" },
+  { id: "status", label: "Estado local" },
 ];
 
 function fromHash(): string {

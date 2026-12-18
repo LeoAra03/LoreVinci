@@ -15,3 +15,4 @@ serde_json.workspace = true
 lv-engine = { path = "../engine" }
 worldgen = { path = "../worldgen" }
 store = { path = "../store" }
+export = { path = "../export" }

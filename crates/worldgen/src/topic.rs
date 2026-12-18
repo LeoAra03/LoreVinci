@@ -7,6 +7,7 @@
 //! diacríticas combinantes (U+0300–U+036F).
 
 /// Tópico jugable: la entrada del compilador de mundos.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Topico {
     pub id: &'static str,
     pub titulo: &'static str,
@@ -14,6 +15,15 @@ pub struct Topico {
     pub genero: &'static str,
     pub paleta: [&'static str; 3],
     pub claves: &'static [&'static str],
+}
+
+/// Resultado determinista de la clasificación de una frase libre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clasificacion {
+    pub genero: String,
+    pub epoca: String,
+    pub dominios: Vec<String>,
+    pub plantilla: &'static Topico,
 }
 
 /// Los 20 tópicos jugables de MundoRol (sin red).
@@ -186,7 +196,16 @@ pub fn normalizar(s: &str) -> String {
     s.trim()
         .to_lowercase()
         .chars()
-        .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
+        .filter_map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' => Some('a'),
+            'é' | 'è' | 'ë' | 'ê' => Some('e'),
+            'í' | 'ì' | 'ï' | 'î' => Some('i'),
+            'ó' | 'ò' | 'ö' | 'ô' => Some('o'),
+            'ú' | 'ù' | 'ü' | 'û' => Some('u'),
+            'ñ' => Some('n'),
+            c if ('\u{0300}'..='\u{036f}').contains(&c) => None,
+            c => Some(c),
+        })
         .collect()
 }
 
@@ -194,6 +213,75 @@ pub fn normalizar(s: &str) -> String {
 pub fn buscar(id: &str) -> Option<&'static Topico> {
     let nid = normalizar(id);
     TOPICOS.iter().find(|t| normalizar(t.id) == nid)
+}
+
+/// Clasifica tópico libre mediante léxico local y elige plantilla por solapamiento.
+pub fn clasificar(entrada: &str) -> Clasificacion {
+    let q = normalizar(entrada);
+    let palabras: Vec<&str> = q
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() > 2)
+        .collect();
+    let indice = TOPICOS
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, t)| {
+            t.claves
+                .iter()
+                .map(|k| {
+                    let k = normalizar(k);
+                    palabras
+                        .iter()
+                        .filter(|w| (k.contains(**w) || k.as_str() == **w))
+                        .count()
+                })
+                .sum::<usize>()
+        })
+        .map(|(i, _)| i)
+        .unwrap_or(0);
+    let plantilla = buscar(TOPICOS[indice].id).unwrap_or(&TOPICOS[0]);
+    let genero = if contiene_alguna(&q, &["terror", "horror", "pesadilla"]) {
+        "terror"
+    } else if contiene_alguna(&q, &["ciencia ficcion", "espacial", "robot", "futuro"]) {
+        "ciencia-ficcion"
+    } else if contiene_alguna(&q, &["fantasia", "magia", "dragon", "hechizo"]) {
+        "fantasia"
+    } else if contiene_alguna(&q, &["misterio", "detective", "crimen", "intriga"]) {
+        "misterio"
+    } else if contiene_alguna(&q, &["romance", "amor", "cortejo"]) {
+        "romance"
+    } else {
+        plantilla.genero
+    };
+    let epoca = if contiene_alguna(&q, &["medieval", "feudal", "castillo"]) {
+        "medieval"
+    } else if contiene_alguna(&q, &["antiguo", "romano", "clasico"]) {
+        "antigua"
+    } else if contiene_alguna(&q, &["victoriano", "industrial", "siglo xix"]) {
+        "industrial"
+    } else if contiene_alguna(&q, &["futuro", "espacial", "galaxia"]) {
+        "futura"
+    } else {
+        "indeterminada"
+    };
+    let dominios: Vec<String> = [
+        "agua", "fuego", "rayo", "tierra", "aire", "sombra", "luz", "metal", "vida", "muerte",
+        "mente", "tiempo",
+    ]
+    .iter()
+    .filter(|d| q.contains(**d))
+    .map(|d| (*d).to_string())
+    .collect();
+    Clasificacion {
+        genero: genero.to_string(),
+        epoca: epoca.to_string(),
+        dominios,
+        plantilla,
+    }
+}
+
+fn contiene_alguna(texto: &str, terminos: &[&str]) -> bool {
+    terminos.iter().any(|t| texto.contains(t))
 }
 
 /// Lista los tópicos en JSON plano (para la capa de comandos).
@@ -225,6 +313,9 @@ mod tests {
     #[test]
     fn normalizacion_del_contrato() {
         // El plegado quita las marcas combinantes (U+0300–U+036F).
-        assert_eq!(normalizar("  To\u{301}pico A\u{301}CRIDO "), "topico acrido");
+        assert_eq!(
+            normalizar("  To\u{301}pico A\u{301}CRIDO "),
+            "topico acrido"
+        );
     }
 }

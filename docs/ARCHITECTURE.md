@@ -69,9 +69,11 @@ Estado actual tras la primera sesión (§19 del encargo):
 | `crates/engine` | Migra de `lv-engine` con paridad (tests `parity.rs` y `engine.rs`) |
 | `crates/cli` | Migra del binario `lv` 3.0 (serve, gift, doctor, setup, uninstall, import, export, version) |
 | `crates/app` | Shell Tauri 2: ventana, menú nativo y comandos IPC del Anexo E sobre `store` (F1c) |
-| `crates/store` | F1c: SQLite (`rusqlite` bundled, FTS5), migraciones del Anexo A, documento atómico, copias con rotación de cinco, export/import con verificación SHA-256 |
-| `crates/{worldgen,narrator,export}` | `worldgen` con `presets` (migrado de core); `narrator` con `prose` (re-exportado); `export` esqueleto |
-| `ui/` | Sistema de diseño F1b: tokens, seis temas (claro y oscuro), editor de temas con validación AA, escala de texto y shell con navegación |
+| `crates/store` | SQLite (`rusqlite` bundled, FTS5), documento atómico, copias con rotación de cinco, export/import SHA-256 y migración 0002 para caché de imágenes local con límites de tipo/tamaño y rotación. |
+| `crates/worldgen` | F4 reforzada: tópicos libres, borrador editable, fijar/desfijar, reroll, edición, descarte con mínimos y sellado; UI agrupada por piezas; pruebas multi-semilla y de jugabilidad. En el commit `351de0c`, cargo check/test, soak y build pasan en CI (Linux/macOS/Windows donde aplica). F4 sigue abierta por los pendientes funcionales enumerados en `docs/WORLDGEN.md`, no por falta de CI. |
+| `crates/narrator` | F3: gramática, bancos, voces, medidor, anti-repetición y 60 hashes de escenas doradas; sus puertas Rust deben validarse en CI antes de considerar F3 cerrado |
+| `crates/export` | Markdown, HTML, EPUB 3, DOCX OOXML y PDF 1.4 offline. EPUB/DOCX usan ZIP local con pruebas de entradas/CRC; PDF valida xref, offsets, páginas, WinAnsi y rechaza glifos no representables sin tocar el original. |
+| `ui/` | F5 DoD (`PLAN_HYDRA.md`): EPUB válido y ninguna acción pierde texto; editor/revisión/deshacer/export MD/HTML/EPUB/DOCX/PDF integrados; test y CI verdes en `351de0c`. F6 DoD: render de imagen degradable, caché y fondo estable por seed; SVG se genera localmente, pasa por fallback, IPC y SQLite con pruebas UI/SQLite en CI; paletas y voz local opcional. No cerrar fases por estos tests solos: F4 mantiene sus pendientes explícitos en `WORLDGEN.md`; falta recorrido manual del producto nativo/WebView. |
 | `crates/core` | Eliminado en F2: su capa de juego vive en `lv-engine::game` y `presets`/`prose` en `worldgen`/`narrator` |
 
 Pendiente de consolidación, en este orden:
